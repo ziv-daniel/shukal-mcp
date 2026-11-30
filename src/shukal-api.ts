@@ -1,0 +1,229 @@
+import { z } from 'zod';
+
+/** The Shukal API's error envelope: `{error:{code,message,details?}}`. */
+const errorEnvelope = z.object({
+  error: z.object({ code: z.string(), message: z.string(), details: z.unknown().optional() }),
+});
+
+/** A non-2xx answer from the Shukal API, already parsed. */
+export class ShukalApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly apiMessage: string,
+    readonly details: unknown,
+    readonly retryAfterSeconds: number | null,
+  ) {
+    super(`Shukal API ${status} ${code}`);
+  }
+}
+
+/** The API could not be reached, timed out, or answered something that is not the documented shape. */
+export class ShukalUnavailableError extends Error {
+  constructor(readonly reason: 'network' | 'timeout' | 'malformed') {
+    super(`Shukal API ${reason}`);
+  }
+}
+
+export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
+
+export interface ShukalApiOptions {
+  baseUrl: URL;
+  /** The caller's personal access token; undefined for guest calls. Held for this request only. */
+  token?: string;
+  timeoutMs: number;
+  userAgent: string;
+  fetch?: FetchLike;
+}
+
+export interface CallOptions {
+  query?: Record<string, string>;
+  body?: unknown;
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+}
+
+const RETRYABLE_STATUS = new Set([502, 504]);
+const MAX_READ_RETRIES = 2;
+
+function retryAfter(response: Response): number | null {
+  const value = Number(response.headers.get('retry-after'));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** A thin Shukal API client. One instance per MCP request; nothing is cached or logged. */
+export class ShukalApi {
+  constructor(private readonly options: ShukalApiOptions) {}
+
+  get hasToken(): boolean {
+    return this.options.token !== undefined;
+  }
+
+  /** GET with a bounded retry (network errors, 502, 504): reads are idempotent. */
+  get<S extends z.ZodType>(schema: S, path: string, call: CallOptions = {}): Promise<z.infer<S>> {
+    return this.request(schema, 'GET', path, call, MAX_READ_RETRIES);
+  }
+
+  /** Writes and comparisons are sent once: never retried automatically. */
+  send<S extends z.ZodType>(
+    schema: S,
+    method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    path: string,
+    call: CallOptions = {},
+  ): Promise<z.infer<S>> {
+    return this.request(schema, method, path, call, 0);
+  }
+
+  private async request<S extends z.ZodType>(
+    schema: S,
+    method: string,
+    path: string,
+    call: CallOptions,
+    retries: number,
+  ): Promise<z.infer<S>> {
+    for (let attempt = 0; ; attempt++) {
+      let response: Response;
+      try {
+        response = await this.fetchOnce(method, path, call);
+      } catch (error) {
+        if (attempt < retries) continue;
+        const timeout = error instanceof Error && error.name === 'TimeoutError';
+        throw new ShukalUnavailableError(timeout ? 'timeout' : 'network');
+      }
+      if (RETRYABLE_STATUS.has(response.status) && attempt < retries) continue;
+      return this.parse(schema, response);
+    }
+  }
+
+  private fetchOnce(method: string, path: string, call: CallOptions): Promise<Response> {
+    const url = new URL(path, this.options.baseUrl);
+    for (const [key, value] of Object.entries(call.query ?? {})) url.searchParams.set(key, value);
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      'user-agent': this.options.userAgent,
+      ...call.headers,
+    };
+    if (this.options.token) headers.authorization = `Bearer ${this.options.token}`;
+    if (call.body !== undefined) headers['content-type'] = 'application/json';
+    return (this.options.fetch ?? fetch)(url, {
+      method,
+      headers,
+      body: call.body === undefined ? undefined : JSON.stringify(call.body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(call.timeoutMs ?? this.options.timeoutMs),
+    });
+  }
+
+  private async parse<S extends z.ZodType>(schema: S, response: Response): Promise<z.infer<S>> {
+    const json: unknown = await response.json().catch(() => undefined);
+    if (!response.ok) {
+      const envelope = errorEnvelope.safeParse(json);
+      if (!envelope.success) throw new ShukalApiError(response.status, 'HTTP_ERROR', '', undefined, retryAfter(response));
+      const { code, message, details } = envelope.data.error;
+      throw new ShukalApiError(response.status, code, message, details, retryAfter(response));
+    }
+    const parsed = schema.safeParse(json);
+    if (!parsed.success) throw new ShukalUnavailableError('malformed');
+    return parsed.data;
+  }
+}
+
+// ---- Response shapes the tools read. Unknown fields are dropped, so tool output stays small. ----
+
+export const productSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  brand: z.string().default(''),
+  pack: z.string().default(''),
+  category: z.string().optional(),
+  active: z.boolean(),
+  gtin: z.string().optional(),
+});
+export const productsSchema = z.object({ products: z.array(productSchema) });
+
+const tripState = z.enum(['none', 'removed', 'missing']);
+export const listItemSchema = z.object({
+  productId: z.string().min(1),
+  quantity: z.number(),
+  completed: z.boolean(),
+  note: z.string().optional(),
+  tripState: tripState.optional(),
+  /** An all-brands line; sent back unchanged so a change of another field is not read as a conflict. */
+  unified: z.unknown().optional(),
+  product: z.object({ name: z.string(), brand: z.string().optional(), pack: z.string().optional() }).optional(),
+});
+export type ListItem = z.infer<typeof listItemSchema>;
+
+export const listSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  revision: z.number().int(),
+  permission: z.string(),
+  canCompare: z.boolean().default(false),
+  shared: z.boolean().default(false),
+  locked: z.boolean().default(false),
+  items: z.array(listItemSchema),
+});
+export type ShukalList = z.infer<typeof listSchema>;
+export const listsSchema = z.object({ lists: z.array(listSchema) });
+export const oneListSchema = z.object({ list: listSchema });
+
+export const entitlementsSchema = z.object({
+  comparisons: z
+    .object({ hourRemaining: z.number(), dayRemaining: z.number(), retryAt: z.string().nullable() })
+    .nullable()
+    .optional(),
+  plan: z.string().optional(),
+  quota: z.unknown().optional(),
+});
+
+const comparisonLineSchema = z.object({
+  productId: z.string(),
+  name: z.string(),
+  quantity: z.number(),
+  lineTotalAgorot: z.number().nullable(),
+  stale: z.boolean().default(false),
+  missingReason: z.string().nullable().default(null),
+  smartSwap: z.object({ substituteProductId: z.string() }).optional(),
+});
+const storeBasketSchema = z.object({
+  storeId: z.string(),
+  chainName: z.string(),
+  storeName: z.string(),
+  address: z.string(),
+  city: z.string(),
+  distanceKm: z.number(),
+  totalAgorot: z.number().nullable(),
+  subtotalAgorot: z.number(),
+  missingProductIds: z.array(z.string()).default([]),
+  lines: z.array(comparisonLineSchema),
+});
+export type StoreBasket = z.infer<typeof storeBasketSchema>;
+export const comparisonSchema = z.object({
+  complete: z.array(storeBasketSchema).default([]),
+  partial: z.array(storeBasketSchema).default([]),
+  eligibleStoreCount: z.number().default(0),
+  warnings: z.array(z.unknown()).default([]),
+  noChains: z.boolean().optional(),
+});
+
+export const storeAlternativesSchema = z.object({
+  alternatives: z.array(
+    z.object({
+      productId: z.string().min(1),
+      name: z.string(),
+      brand: z.string(),
+      size: z.string(),
+      packPrice: z.string(),
+      verifiedAt: z.string().nullable(),
+      key: z.string().optional(),
+    }),
+  ),
+});
+export const substitutePickedSchema = z.object({
+  saved: z.boolean(),
+  reason: z.string().nullable(),
+  substituteKey: z.string().nullable(),
+});
+export const substituteCancelledSchema = z.object({ cancelled: z.boolean() });
+export const deletedSchema = z.object({ ok: z.literal(true) });

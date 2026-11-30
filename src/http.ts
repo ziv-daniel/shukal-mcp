@@ -1,0 +1,107 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { hostHeaderValidation, localhostHostValidation, toNodeHandler } from '@modelcontextprotocol/node';
+import { createMcpHandler, type AuthInfo } from '@modelcontextprotocol/server';
+import type { Config } from './config.js';
+import { RefSigner } from './refs.js';
+import { ShukalApi, type FetchLike } from './shukal-api.js';
+import { createShukalServer, PUBLIC_TOOLS, SERVER_NAME, SERVER_VERSION } from './tools.js';
+
+export const MCP_PATH = '/mcp';
+const PRM_PATH = '/.well-known/oauth-protected-resource';
+/** Shukal personal access tokens start with `spat_` (shown in the Shukal account screen). Shape check only. */
+const BEARER = /^Bearer (spat_[A-Za-z0-9_-]{20,200})$/u;
+const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
+
+function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers });
+  res.end(JSON.stringify(body));
+}
+
+/** RFC 9728 `resource`: the configured public address, else this request's own address (local use). */
+function resourceUrl(config: Config, req: IncomingMessage): string {
+  return config.publicUrl?.href ?? `http://${req.headers.host ?? `localhost:${config.port}`}${MCP_PATH}`;
+}
+
+function metadataUrl(config: Config, req: IncomingMessage): string {
+  const resource = new URL(resourceUrl(config, req));
+  return `${resource.origin}${PRM_PATH}${resource.pathname}`;
+}
+
+/** The value of `Mcp-Name`, decoding the `=?base64?...?=` sentinel form of the 2026-07-28 transport. */
+function mcpName(req: IncomingMessage): string | undefined {
+  const raw = req.headers['mcp-name'];
+  if (typeof raw !== 'string') return undefined;
+  const encoded = /^=\?base64\?(.*)\?=$/u.exec(raw);
+  return encoded ? Buffer.from(encoded[1], 'base64').toString() : raw;
+}
+
+/**
+ * 401 with the RFC 6750 / RFC 9728 challenge. Sent for a malformed Authorization header, and for a `tools/call` of a
+ * tool that needs a token when none was sent. The routing headers are checked against the body by the SDK
+ * (HeaderMismatch, -32020), so a request cannot name a public tool in `Mcp-Name` and call another in the body.
+ */
+function challenge(res: ServerResponse, config: Config, req: IncomingMessage, error?: string): void {
+  const params = [`resource_metadata="${metadataUrl(config, req)}"`];
+  if (error) params.unshift(`error="${error}"`);
+  json(res, 401, { error: error ?? 'unauthorized' }, { 'www-authenticate': `Bearer ${params.join(', ')}` });
+}
+
+export interface AppOptions {
+  /** Replaces the global fetch for calls to the Shukal API (tests). */
+  fetch?: FetchLike;
+}
+
+export function createApp(config: Config, options: AppOptions = {}): Server {
+  const refs = new RefSigner(config.refSecret);
+  const handler = createMcpHandler(
+    ({ authInfo }) =>
+      createShukalServer({
+        api: new ShukalApi({
+          baseUrl: config.apiBaseUrl,
+          token: authInfo?.token,
+          timeoutMs: config.timeoutMs,
+          userAgent: `${SERVER_NAME}/${SERVER_VERSION}`,
+          fetch: options.fetch,
+        }),
+        refs,
+        compareTimeoutMs: config.compareTimeoutMs,
+      }),
+    { maxRequestBodySize: 256 * 1024 },
+  );
+  const serveMcp = toNodeHandler(handler);
+  const checkHost =
+    config.allowedHosts.length > 0
+      ? hostHeaderValidation(config.allowedHosts)
+      : LOOPBACK.has(config.host)
+        ? localhostHostValidation()
+        : null;
+
+  return createServer(async (req, res) => {
+    const path = new URL(req.url ?? '/', 'http://local').pathname;
+    if (req.method === 'GET' && path === '/health') return json(res, 200, { status: 'ok' });
+    if (req.method === 'GET' && (path === PRM_PATH || path === `${PRM_PATH}${MCP_PATH}`))
+      return json(res, 200, {
+        resource: resourceUrl(config, req),
+        resource_name: 'Shukal MCP',
+        bearer_methods_supported: ['header'],
+        resource_documentation: 'https://github.com/ziv-daniel/shukal-mcp#readme',
+      });
+    if (path !== MCP_PATH) return json(res, 404, { error: 'not_found' });
+    if (checkHost && !checkHost(req, res)) return;
+    const origin = req.headers.origin;
+    if (origin !== undefined && !config.allowedOrigins.includes(origin))
+      return json(res, 403, { jsonrpc: '2.0', error: { code: -32600, message: 'Origin not allowed' } });
+
+    const header = req.headers.authorization;
+    const token = header === undefined ? undefined : BEARER.exec(header)?.[1];
+    if (header !== undefined && token === undefined) return challenge(res, config, req, 'invalid_token');
+    const name = mcpName(req);
+    if (!token && req.headers['mcp-method'] === 'tools/call' && name !== undefined && !PUBLIC_TOOLS.has(name))
+      return challenge(res, config, req);
+
+    // Pass-through only: the token is never verified, stored or logged here. Shukal verifies it on every API call.
+    const auth: AuthInfo | undefined = token ? { token, clientId: 'shukal-pat', scopes: [] } : undefined;
+    (req as IncomingMessage & { auth?: AuthInfo }).auth = auth;
+    await serveMcp(req, res);
+  });
+}
