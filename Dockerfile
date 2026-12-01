@@ -13,6 +13,7 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY skills ./skills
 # Runs as the image's unprivileged user and writes nothing to disk, so `--read-only` works. SIGTERM: requests in
 # flight finish (at most 10 s), then the process exits.
 USER node

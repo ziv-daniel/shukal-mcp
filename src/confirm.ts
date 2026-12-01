@@ -22,7 +22,7 @@ const canAsk = (ctx: ConfirmContext) =>
 /** How long a confirmation question stays answerable. */
 export const CONFIRMATION_TTL_MS = 5 * 60_000;
 
-const stale = () =>
+export const stale = () =>
   new ToolRefusal(
     'CONFIRMATION_STALE',
     'That confirmation is for another state of the list, was already used, or expired. Nothing was changed. Call ' +
