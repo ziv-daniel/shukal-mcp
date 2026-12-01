@@ -10,13 +10,13 @@ user's own Shukal access token.
 - Built on the official TypeScript SDK v2 (`@modelcontextprotocol/server` 2.4.0, `@modelcontextprotocol/node` 2.1.2).
 - Hosted over HTTP. There is no npm package and nothing to install on the user's machine.
 - How each spec section is applied: [docs/PROTOCOL-NOTES.md](docs/PROTOCOL-NOTES.md). Usage guidance for assistants:
-  [docs/SKILLS.md](docs/SKILLS.md).
+  [Skills](#skills).
 
 ## Connect from an MCP client
 
-You need the server's address and a Shukal personal access token. The hosted address will be
-`https://shukal.co.il/mcp` (not live yet; until it is announced, run the server yourself as below).
-Its protected resource metadata will be at `https://shukal.co.il/.well-known/oauth-protected-resource/mcp`.
+You need the server's address and a Shukal personal access token. The hosted address is
+`https://shukal.co.il/mcp`.
+Its protected resource metadata is at `https://shukal.co.il/.well-known/oauth-protected-resource/mcp`.
 
 Clients that speak 2026-07-28 Streamable HTTP connect with the address and one header:
 
@@ -85,9 +85,9 @@ delete the account.
 | `get_list` | One list with its items. | yes | |
 | `create_list` | New empty list (`LIST_LIMIT` when the user owns the maximum). | yes | |
 | `rename_list` | Rename a list. | yes | |
-| `add_items` | Add products by `productRef` only; an existing line's quantity grows. | yes | |
+| `add_items` | Add products by `productRef` only; an existing line's quantity grows; a given note is saved only when the line has none and never replaces one. | yes | |
 | `set_item_quantity` | Change the quantity of a line. | yes | |
-| `remove_items` | Remove lines. | yes | The person, in the client, when removing more than one line in a call |
+| `remove_items` | Remove lines. | yes | The person, in the client, when removing more than one line in a call, or the last line |
 | `find_substitutes` | Products a store sells in place of a list product it lacks (from a comparison). | yes | |
 | `choose_substitute` | Save the substitute the user chose (by `substituteRef`). | yes | |
 | `cancel_substitute` | Undo a saved substitute. | yes | |
@@ -101,7 +101,7 @@ Rules the server enforces, not only describes:
   call `get_quota`, tell the user what remains and get an explicit yes first. A comparison is never retried
   automatically.
 - **Deletion and bulk removal are confirmed by the person, not the model.** `delete_list` (after checking that the user
-  owns the list) and `remove_items` of more than one line return an MCP elicitation (`input_required`, protocol
+  owns the list) and `remove_items` of more than one line, or of the last line, return an MCP elicitation (`input_required`, protocol
   2026-07-28) that the client shows to the person. Only an accepted answer, with the server's signed state for that
   exact list, list revision and set of items, given within 5 minutes, sends Shukal's confirmation header (`X-Kaniti-Confirm-Delete: <list id>`). A declined
   answer changes nothing. A client without the `elicitation` capability is refused (`CONFIRMATION_UNAVAILABLE`), and
@@ -113,11 +113,26 @@ Rules the server enforces, not only describes:
 - **Conflicts.** Item changes are sent as line-level before/after changes; if the list changed elsewhere, the server
   re-reads it and applies the user's change once more, never overwriting other changes blindly.
 
+## Skills
+
+Four Markdown skills teach an assistant how to use the tools:
+
+| Skill | Covers |
+| --- | --- |
+| [`shukal-gather-and-search`](skills/shukal-gather-and-search/SKILL.md) | What to ask, catalogue search, limits |
+| [`shukal-build-and-update-lists`](skills/shukal-build-and-update-lists/SKILL.md) | Lists, items and substitutes |
+| [`shukal-compare-prices`](skills/shukal-compare-prices/SKILL.md) | Price comparison, with the quota stated and a yes first |
+| [`shukal-delete-list`](skills/shukal-delete-list/SKILL.md) | Deleting one named list |
+
+A client gets them from the server, without a token: as MCP prompts of the same names (`prompts/list`, `prompts/get`) or
+as resources `skill://<name>/SKILL.md` (`resources/list`, `resources/read`). A client that reads skill folders can copy
+`skills/` instead. The server reads the same files, so there is one text.
+
 ## Integrators
 
 - **Untrusted text reaches the model.** Product names come from retailers' price files; list names, notes and items on
   a shared list can be written by another account. Any of it can carry instructions aimed at the model. The server
-  marks nothing as trusted, and the two irreversible actions (deleting a list, removing more than one item in a call)
+  marks nothing as trusted, and the two irreversible actions (deleting a list, removing more than one item in a call or the last one)
   need the person's own answer to an elicitation, never the model's. An answer is bound to the list's revision and
   expires after 5 minutes, so it cannot be replayed.
 - **Keep per-call approval on state-changing tools.** Auto-approve at most the read-only ones (`readOnlyHint: true`):
@@ -129,14 +144,14 @@ Rules the server enforces, not only describes:
   | `rename_list` | A list's name |
   | `add_items` | Adds lines or raises quantities |
   | `set_item_quantity` | One line's quantity |
-  | `remove_items` | Removes lines (more than one per call only after the person's elicitation answer) |
+  | `remove_items` | Removes lines (more than one per call, or the last one, only after the person's elicitation answer) |
   | `choose_substitute` / `cancel_substitute` | The saved substitute for one product |
   | `compare_prices` | Nothing on a list; uses one comparison from the account's quota |
   | `delete_list` | Deletes a whole list (only after the person's elicitation answer) |
 
 - Tool annotations are set honestly: reads are `readOnlyHint: true`; `rename_list`, `set_item_quantity`,
   `remove_items` and `delete_list` are `destructiveHint: true`.
-- **Single-line removals are not confirmed by the server.** Removing one line per call is ordinary editing; a model
+- **Single-line removals are not confirmed by the server, except of the last line.** Removing one line per call is ordinary editing; a model
   that loops over single removals is bounded only by the client's per-call approval, so keep it on `remove_items`.
 - **The token can do more than these tools.** A Shukal token is not limited to what this server exposes: a client that
   calls the Shukal API directly with it can, for example, mark list lines as done and finish a shopping trip without

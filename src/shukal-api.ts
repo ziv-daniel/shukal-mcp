@@ -147,14 +147,27 @@ export const productSchema = z.object({
 export const productsSchema = z.object({ products: z.array(productSchema) });
 
 const tripState = z.enum(['none', 'removed', 'missing']);
+/** The keys Shukal stores for an all-brands line; a save that carries any other key is refused. */
+const unifiedSchema = z.object({
+  conceptId: z.string(),
+  rangeMin: z.number(),
+  rangeMax: z.number(),
+  presetId: z.string(),
+  packs: z.number(),
+  brandIds: z.array(z.string()).nullable(),
+  grades: z.array(z.string()).optional(),
+  flavors: z.array(z.string()).optional(),
+  labelSnapshot: z.string().optional(),
+});
 export const listItemSchema = z.object({
   productId: z.string().min(1),
   quantity: z.number(),
   completed: z.boolean(),
   note: z.string().optional(),
   tripState: tripState.optional(),
-  /** An all-brands line; sent back unchanged so a change of another field is not read as a conflict. */
-  unified: z.unknown().optional(),
+  /** An all-brands line's stored settings (null on a plain line). Unknown keys are display-only and are dropped;
+   *  an unexpected shape never makes the list unreadable. */
+  unified: unifiedSchema.nullish().catch(null),
   product: z.object({ name: z.string(), brand: z.string().optional(), pack: z.string().optional() }).optional(),
 });
 export type ListItem = z.infer<typeof listItemSchema>;

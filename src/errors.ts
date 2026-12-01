@@ -19,8 +19,8 @@ export const AUTH_REQUIRED_MESSAGE =
 /** What the model should do for each Shukal error code. The API's own message (Hebrew, user-facing) is added. */
 const GUIDANCE: Record<string, string> = {
   INVALID_TOKEN:
-    'The access token is invalid, expired (tokens last one year), revoked or replaced. Tell the user to create a ' +
-    'new one in Shukal (Account, "חיבור MCP") and update the connection. Do not retry.',
+    'The access token is invalid, expired (tokens last one year), revoked or replaced, or the account\'s email is not ' +
+    'verified. Tell the user to check that the email is verified, then create a new token in Shukal (Account, "חיבור MCP") and update the connection. Do not retry.',
   ISRAEL_ONLY:
     'Shukal accepts requests only from Israeli networks, and this request did not come from one (an MCP client ' +
     'that runs in a cloud outside Israel is refused too). Do not retry.',
@@ -30,14 +30,15 @@ const GUIDANCE: Record<string, string> = {
   EMAIL_VERIFICATION_REQUIRED: 'The user must verify their email address in Shukal first.',
   PAT_NOT_ALLOWED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
   ORIGIN_DENIED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
-  REVISION_CONFLICT: 'The list changed elsewhere (maybe in the app). Read it again with get_list, then retry once.',
+  REVISION_CONFLICT: 'The list changed elsewhere (maybe in the app). Read it again with get_list. An item ' +
+    'change may be retried once. Never repeat a comparison or a deletion without asking the user again.',
   LINE_CONFLICT: 'An item changed elsewhere (maybe in the app). Read the list again with get_list, then retry once.',
   LIST_LIMIT: 'The user has reached the number of lists they may own. Offer to reuse an existing list.',
   CONFIRMATION_REQUIRED: 'Deleting a list needs the user\'s explicit confirmation (see delete_list).',
-  BULK_REMOVE_CONFIRMATION_REQUIRED: 'Removing many items needs the user\'s explicit confirmation (see remove_items).',
+  BULK_REMOVE_CONFIRMATION_REQUIRED: 'Removing many items needs the user\'s explicit confirmation. The list may have changed: call remove_items again so the server asks them.',
   AREA_REQUIRED: 'The user has no saved area. They set one in Shukal settings before comparing.',
   AREA_TOO_BROAD: 'The saved area holds too many stores. The user should choose a smaller area in Shukal.',
-  NO_COVERAGE: 'No store with verified prices covers this list in the user\'s area.',
+  NO_COVERAGE: 'No store with verified data is in the saved area and chosen chains. No comparison was used.',
   RATE_LIMITED: 'Too many requests. Wait the number of seconds given in retryAfterSeconds before trying again.',
   COMPARISON_QUOTA: 'The comparison quota is used up. Tell the user when it resets (see details). Do not retry.',
   COMPARISON_ABUSE_LIMIT: 'Too many comparisons from this network address. Tell the user to try later. Do not retry.',

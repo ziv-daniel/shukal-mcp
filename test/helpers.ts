@@ -1,4 +1,5 @@
 import type { AddressInfo } from 'node:net';
+import { z } from 'zod';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { loadConfig } from '../src/config.js';
 import { createApp } from '../src/http.js';
@@ -105,3 +106,112 @@ export function rawPost(
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { ...params, _meta: meta } }),
   });
 }
+
+/** The usage skills the server must serve, and the sections each must have. */
+export const SKILL_NAMES = [
+  'shukal-build-and-update-lists',
+  'shukal-compare-prices',
+  'shukal-delete-list',
+  'shukal-gather-and-search',
+];
+export const SKILL_SECTIONS = [
+  'When to use',
+  'Preconditions',
+  'Step-by-step workflow',
+  "Do and Don't",
+  'Examples',
+  'Error handling',
+  'What to tell the human',
+];
+
+/** A plain line as Shukal returns it: `unified` is null, and read-only fields come with it. */
+export const storedLine = (productId: string, extra: Record<string, unknown> = {}) => ({
+  ...line(productId),
+  tripState: 'none',
+  stateAt: null,
+  unified: null,
+  ...extra,
+});
+
+/** What an all-brands line stores, and the same line as Shukal returns it (with display-only fields added). */
+export const UNIFIED_ID = 'unified:milk';
+export const unifiedConfig = {
+  conceptId: 'milk',
+  rangeMin: 900,
+  rangeMax: 1100,
+  presetId: 'regular',
+  packs: 1,
+  brandIds: ['b1'],
+};
+export const unifiedStoredLine = () =>
+  storedLine(UNIFIED_ID, {
+    unified: {
+      ...unifiedConfig,
+      label: 'חלב',
+      unit: 'ml',
+      brands: [{ id: 'b1', name: 'תנובה' }],
+      department: 'dairy',
+      flavorLabels: ['טבעי'],
+    },
+  });
+
+const saveLine = z.strictObject({
+  productId: z.string().min(1).max(160),
+  quantity: z.number().positive().max(99.999),
+  completed: z.boolean(),
+  note: z.string().max(500).optional(),
+  tripState: z.enum(['none', 'removed', 'missing']).optional(),
+  unified: z
+    .strictObject({
+      conceptId: z.string().min(1),
+      rangeMin: z.number().positive(),
+      rangeMax: z.number().positive(),
+      presetId: z.enum(['small', 'regular', 'large', 'custom']),
+      packs: z.number().int().min(1),
+      brandIds: z.array(z.string()).nullable(),
+      grades: z.array(z.string()).min(1).optional(),
+      flavors: z.array(z.string()).min(1).optional(),
+      labelSnapshot: z.string().min(1).optional(),
+    })
+    .optional(),
+});
+const savePatch = z.strictObject({
+  changes: z.array(
+    z.strictObject({ productId: z.string(), before: saveLine.nullable(), after: saveLine.nullable() }),
+  ),
+});
+
+const refuse = (status: number, code: string): Reply => ({ status, body: { error: { code, message: 'x' } } });
+
+/** The list-save rules of the Shukal API that the tools must satisfy, on one in-memory list. */
+export function strictList(initial: ReturnType<typeof storedLine>[]) {
+  const state = { items: initial as Record<string, unknown>[], revision: 3 };
+  const get: Route = () => ({ body: { list: list(state.items, { revision: state.revision }) } });
+  const patch: Route = ({ body, headers }) => {
+    const parsed = savePatch.safeParse(body);
+    if (!parsed.success) return refuse(422, 'VALIDATION_ERROR');
+    const { changes } = parsed.data;
+    if (new Set(changes.map(change => change.productId)).size !== changes.length) return refuse(422, 'INVALID_ITEMS');
+    const next = new Map(state.items.map(item => [item.productId as string, item]));
+    for (const { productId, before, after } of changes) {
+      const now = next.get(productId);
+      const same = now ? before && now.quantity === before.quantity && (now.note ?? '') === (before.note ?? '') : !before;
+      if (!same) return refuse(409, 'LINE_CONFLICT');
+      if (after && productId.startsWith('unified:') && after.unified?.packs !== after.quantity)
+        return refuse(422, 'INVALID_ITEMS');
+      if (after) next.set(productId, after);
+      else next.delete(productId);
+    }
+    const removed = state.items.filter(item => !next.has(item.productId as string)).length;
+    if (removed > Math.min(5, state.items.length / 2) && headers.get('x-kaniti-confirm-delete') !== LIST_ID)
+      return refuse(422, 'BULK_REMOVE_CONFIRMATION_REQUIRED');
+    state.items = [...next.values()];
+    state.revision += 1;
+    return get({} as Call);
+  };
+  return { state, routes: { [`GET /v1/lists/${LIST_ID}`]: get, [`PATCH /v1/lists/${LIST_ID}`]: patch } };
+}
+
+/** List names one character too short and just long enough for Shukal. */
+export const SHORT_NAME = 'אב';
+export const NOTES = { first: 'פרוס', second: 'בלי מלח' };
