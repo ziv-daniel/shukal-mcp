@@ -47,11 +47,11 @@ const envSchema = z.object({
   RATE_LIMIT_PER_TOKEN: perMinute(60),
   RATE_LIMIT_PER_ADDRESS: perMinute(120),
   /**
-   * The address of the one reverse proxy (a Cloudflare tunnel connector) whose `CF-Connecting-IP` and `CF-IPCountry`
-   * headers are believed. Requests from it are limited by that address, and the two headers are passed on to the
-   * Shukal API. Unset: the socket address is used and nothing is passed on.
+   * A secret (32+ characters) shared with the operator's front proxy and the Shukal API, for this purpose only. With
+   * it the proxy tells this server the caller's address (`X-Shukal-Client-IP`), and this server tells the API, on
+   * token calls only. Unset: the socket address is used and nothing is forwarded.
    */
-  TRUSTED_PROXY_ADDRESS: z.ipv4().or(z.ipv6()).optional(),
+  SHUKAL_FORWARD_SECRET: z.string().min(32).optional(),
 });
 
 export interface Config {
@@ -66,7 +66,7 @@ export interface Config {
   compareTimeoutMs: number;
   rateLimitPerToken: number;
   rateLimitPerAddress: number;
-  trustedProxyAddress?: string;
+  forwardSecret?: string;
 }
 
 /** An empty variable (as Compose passes `${X:-}`) counts as unset. */
@@ -94,6 +94,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     compareTimeoutMs: e.SHUKAL_COMPARE_TIMEOUT_MS,
     rateLimitPerToken: e.RATE_LIMIT_PER_TOKEN,
     rateLimitPerAddress: e.RATE_LIMIT_PER_ADDRESS,
-    trustedProxyAddress: e.TRUSTED_PROXY_ADDRESS,
+    forwardSecret: e.SHUKAL_FORWARD_SECRET,
   };
 }

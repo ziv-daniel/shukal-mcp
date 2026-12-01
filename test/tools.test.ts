@@ -1,6 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { connect, line, list, LIST_ID, product, startServer, textOf, TOKEN, type Call, type Route } from './helpers.js';
+import {
+  connect,
+  line,
+  list,
+  LIST_ID,
+  product,
+  rawPost,
+  startServer,
+  textOf,
+  TOKEN,
+  type Call,
+  type Route,
+} from './helpers.js';
 
 let close: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -13,6 +25,27 @@ async function setup(routes: Record<string, Route>, token: string | null = TOKEN
   close = server.close;
   return { client: await connect(server.url, token ?? undefined), calls: server.api.calls, url: server.url };
 }
+
+/** A client that declares elicitation and drives the multi-round-trip flow by hand (raw 2026-07-28 requests). */
+async function raw(routes: Record<string, Route>) {
+  const server = await startServer(routes);
+  close = server.close;
+  const send = async (params: Record<string, unknown>) => {
+    const response = await rawPost(server.url, 'tools/call', params, { authorization: `Bearer ${TOKEN}` }, ELICITATION);
+    return (await response.json()).result;
+  };
+  return {
+    calls: server.api.calls,
+    ask: send,
+    answer: (params: Record<string, unknown>, requestState: string, action: 'accept' | 'decline') =>
+      send({
+        ...params,
+        requestState,
+        inputResponses: { confirm: action === 'accept' ? { action, content: { confirm: true } } : { action } },
+      }),
+  };
+}
+const ELICITATION = { elicitation: { form: {} } };
 
 const listPath = `/v1/lists/${LIST_ID}`;
 const call = (client: Client, name: string, args: Record<string, unknown> = {}) =>
@@ -138,20 +171,32 @@ describe('bulk removal', () => {
     [`GET ${listPath}`]: () => ({ body: { list: list(many) } }),
     [`PATCH ${listPath}`]: () => ({ body: { list: list([]) } }),
   };
-  const ids = many.map(item => item.productId);
+  const params = { name: 'remove_items', arguments: { listId: LIST_ID, productIds: many.map(item => item.productId) } };
 
-  it('is refused without confirmBulkRemoval and never reaches the API', async () => {
-    const { client, calls } = await setup(routes);
-    const result = await call(client, 'remove_items', { listId: LIST_ID, productIds: ids });
-    expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain('BULK_REMOVE_NEEDS_CONFIRMATION');
-    expect(calls.some(c => c.method === 'PATCH')).toBe(false);
+  it('asks the person through an elicitation and changes nothing until they accept', async () => {
+    const server = await raw(routes);
+    const first = await server.ask(params);
+    expect(first.resultType).toBe('input_required');
+    expect(first.inputRequests.confirm.params.message).toContain('8 of 8');
+    expect(server.calls.some(c => c.method === 'PATCH')).toBe(false);
+    const done = await server.answer(params, first.requestState, 'accept');
+    expect(done.isError).toBeFalsy();
+    expect(server.calls.find(c => c.method === 'PATCH')?.headers.get('x-kaniti-confirm-delete')).toBe(LIST_ID);
   });
 
-  it('sends the confirmation header (the list id) only when confirmed', async () => {
+  it('removes nothing when the person declines', async () => {
+    const server = await raw(routes);
+    const first = await server.ask(params);
+    const declined = await server.answer(params, first.requestState, 'decline');
+    expect(JSON.stringify(declined)).toContain('DECLINED');
+    expect(server.calls.some(c => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('refuses a client without elicitation and points to the app', async () => {
     const { client, calls } = await setup(routes);
-    await call(client, 'remove_items', { listId: LIST_ID, productIds: ids, confirmBulkRemoval: true });
-    expect(calls.find(c => c.method === 'PATCH')?.headers.get('x-kaniti-confirm-delete')).toBe(LIST_ID);
+    const result = await call(client, 'remove_items', params.arguments);
+    expect(textOf(result)).toContain('CONFIRMATION_UNAVAILABLE');
+    expect(calls.some(c => c.method === 'PATCH')).toBe(false);
   });
 });
 
@@ -261,33 +306,32 @@ describe('delete_list', () => {
     [`DELETE ${listPath}`]: () => ({ body: { ok: true } }),
   });
   const deletes = (calls: Call[]) => calls.filter(c => c.method === 'DELETE');
+  const params = { name: 'delete_list', arguments: { listId: LIST_ID } };
 
-  it('needs confirmListName', async () => {
+  it('refuses a client without elicitation: the person deletes in the app', async () => {
     const { client, calls } = await setup(routes());
     const result = await call(client, 'delete_list', { listId: LIST_ID });
-    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('CONFIRMATION_UNAVAILABLE');
     expect(deletes(calls)).toHaveLength(0);
   });
 
-  it('refuses a name that does not match exactly', async () => {
-    const { client, calls } = await setup(routes());
-    const result = await call(client, 'delete_list', { listId: LIST_ID, confirmListName: 'כן' });
-    expect(textOf(result)).toContain('NAME_MISMATCH');
-    expect(deletes(calls)).toHaveLength(0);
+  it('refuses a list the user does not own, before asking', async () => {
+    const server = await raw(routes('external_editor'));
+    expect(JSON.stringify(await server.ask(params))).toContain('NOT_OWNER');
+    expect(deletes(server.calls)).toHaveLength(0);
   });
 
-  it('refuses a list the user does not own', async () => {
-    const { client, calls } = await setup(routes('external_editor'));
-    const result = await call(client, 'delete_list', { listId: LIST_ID, confirmListName: 'קניות לשבת' });
-    expect(textOf(result)).toContain('NOT_OWNER');
-    expect(deletes(calls)).toHaveLength(0);
-  });
-
-  it('deletes with the confirmation header and the current revision', async () => {
-    const { client, calls } = await setup(routes());
-    const result = await call(client, 'delete_list', { listId: LIST_ID, confirmListName: 'קניות לשבת' });
-    expect(result.isError).toBeFalsy();
-    const [del] = deletes(calls);
+  it('a model-supplied "yes" is no confirmation: only an accepted elicitation with the signed state deletes', async () => {
+    const server = await raw(routes());
+    const first = await server.ask(params);
+    expect(first.resultType).toBe('input_required');
+    expect(first.inputRequests.confirm.params.message).toContain('קניות לשבת');
+    // An answer with a state the server did not mint (or for another list) is asked again, never acted on.
+    expect((await server.answer(params, 'forged.state', 'accept')).resultType).toBe('input_required');
+    expect(deletes(server.calls)).toHaveLength(0);
+    const done = await server.answer(params, first.requestState, 'accept');
+    expect(done.isError).toBeFalsy();
+    const [del] = deletes(server.calls);
     expect(del.headers.get('x-kaniti-confirm-delete')).toBe(LIST_ID);
     expect(del.body).toEqual({ revision: 3 });
   });

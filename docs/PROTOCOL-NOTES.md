@@ -54,7 +54,7 @@ Sources:
 | Streamable HTTP, "Backward Compatibility" | GET/DELETE → 405; ignore `Mcp-Session-Id`; never mint one | SDK; tested. |
 | Streamable HTTP, "Security & Endpoint" | validate `Origin` (403 when present and invalid); bind localhost when local | `ALLOWED_ORIGINS` allowlist (empty by default: any request carrying `Origin` is refused, since MCP clients are not browsers); default bind `127.0.0.1`; `Host` allowlist (`ALLOWED_HOSTS`, localhost names by default on loopback). |
 | Streamable HTTP, `x-mcp-header` | optional for servers | Not used: no tool parameter needs routing. |
-| Multi Round-Trip Requests | replaces elicitation/sampling pushes | Not used (see "Not implemented"). The same idea, server-minted integrity-protected handles, is used for product references (below). |
+| Multi Round-Trip Requests | replaces elicitation/sampling pushes | Used for the two irreversible actions: `delete_list` and a bulk `remove_items` return `input_required` with one form elicitation and an HMAC-signed `requestState` bound to the list and items; only an accepted answer with that state acts. Clients without the `elicitation` capability are refused. The same signing protects product references (below). |
 | Versioning, "Backward Compatibility with Initialization-Based Versions" | a server MAY also serve legacy clients | The SDK's default stateless legacy fallback is kept, so 2025-era clients also work, each request on a fresh instance. Tested with an unpinned client. |
 
 ### Cross-call state without sessions
@@ -98,10 +98,8 @@ What is implemented, and where it falls short:
 
 ## Not implemented, on purpose
 
-- **MRTR elicitation for confirmations.** A comparison and a deletion are confirmed by tool arguments
-  (`confirmQuotaUse`, `confirmListName`), as the tickets require, so every client works. An `input_required`
-  elicitation would ask the user directly instead of trusting the model; it needs the client to declare the
-  `elicitation` capability. Possible follow-up.
+- **Elicitation for comparisons.** A comparison stays confirmed by a tool argument (`confirmQuotaUse`); the account's
+  quota bounds it.
 - `subscriptions/listen`, resources, prompts, Tasks extension, logging (deprecated): not needed by the tools.
 - `ttlMs`/`cacheScope` are whatever the SDK sends; no custom caching hints.
 - OAuth authorization server, Client ID Metadata Documents, scopes: Shukal has none (see above).

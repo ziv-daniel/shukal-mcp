@@ -15,8 +15,8 @@ user's own Shukal access token.
 ## Connect from an MCP client
 
 You need the server's address and a Shukal personal access token. The hosted address will be
-`https://mcp.shukal.co.il/mcp` (a placeholder until it is announced as live; until then, run the server yourself as
-below).
+`https://shukal.co.il/mcp` (not live yet; until it is announced, run the server yourself as below).
+Its protected resource metadata will be at `https://shukal.co.il/.well-known/oauth-protected-resource/mcp`.
 
 Clients that speak 2026-07-28 Streamable HTTP connect with the address and one header:
 
@@ -31,7 +31,7 @@ Example for a client configured with JSON (the exact file and key names depend o
   "mcpServers": {
     "shukal": {
       "type": "http",
-      "url": "https://mcp.shukal.co.il/mcp",
+      "url": "https://shukal.co.il/mcp",
       "headers": { "Authorization": "Bearer ${SHUKAL_TOKEN}" }
     }
   }
@@ -41,11 +41,12 @@ Example for a client configured with JSON (the exact file and key names depend o
 Example for Claude Code:
 
 ```sh
-claude mcp add --transport http shukal https://mcp.shukal.co.il/mcp --header "Authorization: Bearer $SHUKAL_TOKEN"
+claude mcp add --transport http shukal https://shukal.co.il/mcp --header "Authorization: Bearer $SHUKAL_TOKEN"
 ```
 
 Keep the token in an environment variable or the client's secret store, never in a file under version control, and
-never paste it into a chat. Without a token only `search_products` works (guest catalogue search).
+never paste it into a chat. Without a token only `search_products` works (guest catalogue search), and only on a
+server you run yourself: the hosted server needs the token for every tool.
 
 ## Authentication: token passthrough
 
@@ -86,29 +87,55 @@ delete the account.
 | `rename_list` | Rename a list. | yes | |
 | `add_items` | Add products by `productRef` only; an existing line's quantity grows. | yes | |
 | `set_item_quantity` | Change the quantity of a line. | yes | |
-| `remove_items` | Remove lines. | yes | `confirmBulkRemoval: true` when removing more than 5 lines or more than half the list |
+| `remove_items` | Remove lines. | yes | The person, in the client, when removing more than 5 lines or more than half the list |
 | `find_substitutes` | Products a store sells in place of a list product it lacks (from a comparison). | yes | |
 | `choose_substitute` | Save the substitute the user chose (by `substituteRef`). | yes | |
 | `cancel_substitute` | Undo a saved substitute. | yes | |
 | `get_quota` | Comparisons left this hour and today. | yes | |
 | `compare_prices` | Price the list at the stores of the user's area. Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
-| `delete_list` | Permanently delete a list the user owns. | yes | `confirmListName`: the exact list name, typed by the user |
+| `delete_list` | Permanently delete a list the user owns. | yes | The person, in the client, every time |
 
 Rules the server enforces, not only describes:
 
 - **Quota.** `compare_prices` refuses to run unless `confirmQuotaUse` is `true` (schema-enforced). The model is told to
   call `get_quota`, tell the user what remains and get an explicit yes first. A comparison is never retried
   automatically.
-- **Deletion.** `delete_list` checks that the user owns the list and that `confirmListName` matches its name exactly,
-  and only then sends Shukal's confirmation header (`X-Kaniti-Confirm-Delete: <list id>`).
-- **Bulk removal.** Over Shukal's threshold, `remove_items` refuses without `confirmBulkRemoval: true`, and sends the
-  confirmation header only when it is `true`.
+- **Deletion and bulk removal are confirmed by the person, not the model.** `delete_list` (after checking that the user
+  owns the list) and `remove_items` over Shukal's threshold return an MCP elicitation (`input_required`, protocol
+  2026-07-28) that the client shows to the person. Only an accepted answer, with the server's signed state for that
+  exact list and set of items, sends Shukal's confirmation header (`X-Kaniti-Confirm-Delete: <list id>`). A declined
+  answer changes nothing. A client without the `elicitation` capability is refused (`CONFIRMATION_UNAVAILABLE`), and
+  the person does it in the Shukal app.
 - **No invented products.** `add_items` and `choose_substitute` accept only references minted by `search_products` and
   `find_substitutes` (HMAC-signed; see [docs/PROTOCOL-NOTES.md](docs/PROTOCOL-NOTES.md)).
 - **No silent substitution.** A substitute is saved only by `choose_substitute` with a reference for that exact original
   product; comparison results show which lines a saved substitute priced.
 - **Conflicts.** Item changes are sent as line-level before/after changes; if the list changed elsewhere, the server
   re-reads it and applies the user's change once more, never overwriting other changes blindly.
+
+## Integrators
+
+- **Untrusted text reaches the model.** Product names come from retailers' price files; list names, notes and items on
+  a shared list can be written by another account. Any of it can carry instructions aimed at the model. The server
+  marks nothing as trusted, and the two irreversible actions (deleting a list, removing many items) need the person's
+  own answer to an elicitation, never the model's.
+- **Keep per-call approval on state-changing tools.** Auto-approve at most the read-only ones (`readOnlyHint: true`):
+  `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`. Every other tool changes something:
+
+  | Tool | What it can change |
+  | --- | --- |
+  | `create_list` | Adds a list (counts toward the account's list limit) |
+  | `rename_list` | A list's name |
+  | `add_items` | Adds lines or raises quantities |
+  | `set_item_quantity` | One line's quantity |
+  | `remove_items` | Removes lines (many at once only after the person's elicitation answer) |
+  | `choose_substitute` / `cancel_substitute` | The saved substitute for one product |
+  | `compare_prices` | Nothing on a list; uses one comparison from the account's quota |
+  | `delete_list` | Deletes a whole list (only after the person's elicitation answer) |
+
+- Tool annotations are set honestly: reads are `readOnlyHint: true`; `rename_list`, `set_item_quantity`,
+  `remove_items` and `delete_list` are `destructiveHint: true`.
+- A Shukal token has no read-only scope today: whoever holds it can use every tool above.
 
 ## Privacy
 
@@ -144,14 +171,14 @@ Settings (environment variables):
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `SHUKAL_API_BASE_URL` | `https://shukal.co.il` | Shukal API address, fixed at start-up and never taken from a request. https only, except `localhost` or a one-label container name on a private network (`http://web:3000`). |
-| `PUBLIC_URL` | derived from the request | The public address of the MCP endpoint, e.g. `https://mcp.shukal.co.il/mcp`. Set it behind a proxy; it is the `resource` in the protected resource metadata. |
+| `PUBLIC_URL` | derived from the request | The public address of the MCP endpoint, e.g. `https://shukal.co.il/mcp`. Set it behind a proxy; it is the `resource` in the protected resource metadata. |
 | `HOST` / `PORT` | `127.0.0.1` / `3000` | Bind address (`0.0.0.0` in the Docker image). |
 | `ALLOWED_HOSTS` | localhost names on loopback | Comma list of accepted `Host` values (DNS-rebinding protection). Set it when exposed. |
 | `ALLOWED_ORIGINS` | none | Comma list of browser origins allowed to call; any other request with an `Origin` header gets 403. |
 | `PRODUCT_REF_SECRET` | random per process | Key (32+ characters) that signs product references. Set it when running more than one instance or across restarts. |
 | `SHUKAL_API_TIMEOUT_MS` / `SHUKAL_COMPARE_TIMEOUT_MS` | `15000` / `60000` | Timeouts for Shukal calls. Reads are retried at most twice on network errors, 502 and 504; writes and comparisons never. |
 | `RATE_LIMIT_PER_TOKEN` / `RATE_LIMIT_PER_ADDRESS` | `60` / `120` | MCP requests per minute per access token and per client address; over it: `429` with `Retry-After`. Counted in memory per process; a token is counted under its SHA-256. |
-| `TRUSTED_PROXY_ADDRESS` | none | The address of the one reverse proxy (a Cloudflare tunnel connector) whose `CF-Connecting-IP` and `CF-IPCountry` headers are believed. From it, the caller's address is used for the address limit and both headers are passed on to Shukal; from any other peer they are ignored. |
+| `SHUKAL_FORWARD_SECRET` | none | A secret (32+ characters) shared with the operator's front proxy and the Shukal API, for this one purpose. A request carrying it in `X-Shukal-Forward-Secret` may name the caller in `X-Shukal-Client-IP` (one valid IP address, otherwise ignored); that address is used for the address limit and, on token calls only, passed on to Shukal with the secret. Without it, address headers are ignored and nothing is forwarded. |
 
 Other limits: request bodies over 256 KiB get `413`; a request must arrive within 30 s (headers within 10 s). On
 `SIGTERM` the server stops taking connections, lets requests in flight finish for up to 10 s, then exits.
@@ -162,10 +189,10 @@ Development: `npm run lint`, `npm run typecheck`, `npm test` (the Shukal API is 
 
 ## Known limits
 
-- Shukal accepts requests only from Israeli networks (`403 ISRAEL_ONLY` otherwise). Behind a trusted proxy that passes
-  on the caller's address and country, that is the caller's network: an MCP client that runs in a cloud outside Israel
-  is refused. A self-hosted server without such a proxy is judged by its own egress address.
-- Comparison quotas and rate limits are Shukal's. Behind a trusted proxy they count the caller's address; otherwise
+- Shukal's website accepts requests only from Israeli networks. On the hosted server, calls made with a valid access
+  token are accepted from any country (owner decision 2026-12-01). A self-hosted server without the forwarding contract
+  is judged by its own egress address (`403 ISRAEL_ONLY` outside Israel).
+- Comparison quotas and rate limits are Shukal's. On the hosted server they count the caller's address; otherwise
   every user of one server shares the server's address.
 
 ## Licence

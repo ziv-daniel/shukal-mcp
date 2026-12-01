@@ -24,6 +24,9 @@ const GUIDANCE: Record<string, string> = {
   ISRAEL_ONLY:
     'Shukal accepts requests only from Israeli networks, and this request did not come from one (an MCP client ' +
     'that runs in a cloud outside Israel is refused too). Do not retry.',
+  UNTRUSTED_CLIENT:
+    'Shukal could not place this connection. Through the hosted server every tool, search included, needs the ' +
+    'user\'s access token in the connection settings. Do not retry.',
   EMAIL_VERIFICATION_REQUIRED: 'The user must verify their email address in Shukal first.',
   PAT_NOT_ALLOWED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
   ORIGIN_DENIED: 'This action is not available to AI assistants. Point the user to the Shukal website.',

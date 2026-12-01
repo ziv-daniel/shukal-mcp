@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { hostHeaderValidation, localhostHostValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, type AuthInfo } from '@modelcontextprotocol/server';
@@ -47,19 +49,32 @@ function challenge(res: ServerResponse, config: Config, req: IncomingMessage, er
   json(res, 401, { error: error ?? 'unauthorized' }, { 'www-authenticate': `Bearer ${params.join(', ')}` });
 }
 
+/** Headers of the forwarding contract with the operator's front proxy and the Shukal API (one shared secret). */
+export const FORWARD_SECRET_HEADER = 'x-shukal-forward-secret';
+export const CLIENT_IP_HEADER = 'x-shukal-client-ip';
+
+const sameSecret = (given: string, expected: string) => {
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+};
+
 /**
- * The caller's address, and the Cloudflare headers to pass on to Shukal. They are believed only from the configured
- * proxy (the tunnel connector, which receives them from Cloudflare's edge); from any other peer they are ignored.
+ * The caller's address, believed only from a request carrying the forwarding secret, and only when it is one
+ * syntactically valid IP address (a list, a port or anything else is dropped). Otherwise the socket address.
  */
-function clientOf(req: IncomingMessage, config: Config): { address: string; forward: Record<string, string> } {
+function clientOf(req: IncomingMessage, config: Config): { address: string; forwarded?: string } {
   const peer = (req.socket.remoteAddress ?? '').replace(/^::ffff:/u, '');
-  const ip = req.headers['cf-connecting-ip'];
-  if (!config.trustedProxyAddress || peer !== config.trustedProxyAddress || typeof ip !== 'string')
-    return { address: peer, forward: {} };
-  const country = req.headers['cf-ipcountry'];
-  const forward: Record<string, string> = { 'cf-connecting-ip': ip };
-  if (typeof country === 'string') forward['cf-ipcountry'] = country;
-  return { address: ip, forward };
+  const secret = req.headers[FORWARD_SECRET_HEADER];
+  const ip = req.headers[CLIENT_IP_HEADER];
+  if (!config.forwardSecret || typeof secret !== 'string' || !sameSecret(secret, config.forwardSecret)) return { address: peer };
+  if (typeof ip !== 'string' || isIP(ip.trim()) === 0) return { address: peer };
+  return { address: ip.trim(), forwarded: ip.trim() };
+}
+
+/** What goes to the Shukal API with a token call: the secret and the caller's address, or nothing. */
+function forwardHeaders(config: Config, token: string | undefined, forwarded: string | undefined) {
+  if (!config.forwardSecret || !token || !forwarded) return {};
+  return { [FORWARD_SECRET_HEADER]: config.forwardSecret, [CLIENT_IP_HEADER]: forwarded };
 }
 
 export interface AppOptions {
@@ -142,7 +157,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
       return challenge(res, config, req);
 
     // Pass-through only: the token is never verified, stored or logged here. Shukal verifies it on every API call.
-    const auth: AuthInfo = { token: token ?? '', clientId: 'shukal-pat', scopes: [], extra: { forward: client.forward } };
+    const auth: AuthInfo = { token: token ?? '', clientId: 'shukal-pat', scopes: [], extra: { forward: forwardHeaders(config, token, client.forwarded) } };
     (req as IncomingMessage & { auth?: AuthInfo }).auth = auth;
     await serveMcp(req, res);
   }

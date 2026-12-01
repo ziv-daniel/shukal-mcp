@@ -36,6 +36,11 @@ export class RefSigner {
     return payload?.startsWith('p|') ? payload.slice(2) : null;
   }
 
+  /** The signed requestState of one confirmation round (personConfirms): the action, bound to its list and items. */
+  confirmation(action: string): string {
+    return this.sign(`c|${action}`);
+  }
+
   /** A reference to one substitute offered for one original product, for choose_substitute. */
   substitute(originalId: string, substituteId: string): string {
     return this.sign(`s|${JSON.stringify([originalId, substituteId])}`);

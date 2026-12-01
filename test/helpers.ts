@@ -80,11 +80,17 @@ export const textOf = (result: unknown) =>
   ((result as { content: { text: string }[] }).content ?? []).map(part => part.text).join('\n');
 
 /** One raw 2026-07-28 Streamable HTTP POST (no SDK client), for checks on the HTTP layer itself. */
-export function rawPost(url: URL, method: string, params: Record<string, unknown>, headers: Record<string, string> = {}) {
+export function rawPost(
+  url: URL,
+  method: string,
+  params: Record<string, unknown>,
+  headers: Record<string, string> = {},
+  capabilities: Record<string, unknown> = {},
+) {
   const meta = {
     'io.modelcontextprotocol/protocolVersion': '2026-07-28',
     'io.modelcontextprotocol/clientInfo': { name: 'raw', version: '1' },
-    'io.modelcontextprotocol/clientCapabilities': {},
+    'io.modelcontextprotocol/clientCapabilities': capabilities,
   };
   return fetch(url, {
     method: 'POST',

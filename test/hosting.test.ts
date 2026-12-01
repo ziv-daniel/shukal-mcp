@@ -20,6 +20,8 @@ async function serve(routes: Record<string, Route>, env: Record<string, string> 
 }
 
 const auth = { authorization: `Bearer ${TOKEN}` };
+/** A fake forwarding secret, never a real one. */
+const FORWARD = `fwd_${'S'.repeat(40)}`;
 const listLists = { name: 'list_lists', arguments: {} };
 
 describe('authentication: token passthrough, nothing kept', () => {
@@ -34,7 +36,7 @@ describe('authentication: token passthrough, nothing kept', () => {
     expect(api.calls).toHaveLength(0);
   });
 
-  it('never writes the token to any log, response body or error, whatever the Shukal API answers', async () => {
+  it('never writes the token or the forwarding secret to any log, response body or error, whatever the Shukal API answers', async () => {
     const written: string[] = [];
     const capture = (chunk: unknown) => {
       written.push(String(chunk));
@@ -56,9 +58,11 @@ describe('authentication: token passthrough, nothing kept', () => {
       },
     ];
     for (const answer of answers) {
-      const { url, close: stop } = await startServer({ 'GET /v1/lists': answer });
-      const body = await (await rawPost(url, 'tools/call', listLists, auth)).text();
+      const { url, close: stop } = await startServer({ 'GET /v1/lists': answer }, { SHUKAL_FORWARD_SECRET: FORWARD });
+      const headers = { ...auth, 'x-shukal-forward-secret': FORWARD, 'x-shukal-client-ip': '192.0.2.7' };
+      const body = await (await rawPost(url, 'tools/call', listLists, headers)).text();
       expect(body).not.toContain(TOKEN);
+      expect(body).not.toContain(FORWARD);
       await stop();
     }
     // A malformed header that carries a token-shaped value is refused without echoing it.
@@ -70,6 +74,32 @@ describe('authentication: token passthrough, nothing kept', () => {
     await stop();
 
     expect(written.join('\n')).not.toContain(TOKEN);
+    expect(written.join('\n')).not.toContain(FORWARD);
+  });
+});
+
+describe('public address on the main site', () => {
+  it('names https://shukal.co.il/mcp as the resource and its well-known path in the challenge', async () => {
+    const { url } = await serve({}, { PUBLIC_URL: 'https://shukal.co.il/mcp' });
+    const challenge = (await rawPost(url, 'tools/call', listLists)).headers.get('www-authenticate');
+    expect(challenge).toContain('resource_metadata="https://shukal.co.il/.well-known/oauth-protected-resource/mcp"');
+    const metadata = await (await fetch(new URL('/.well-known/oauth-protected-resource/mcp', url))).json();
+    expect(metadata.resource).toBe('https://shukal.co.il/mcp');
+  });
+});
+
+describe('tool annotations', () => {
+  it('mark reads read-only and every tool that can lose data destructive', async () => {
+    const { url } = await serve({});
+    const { result } = await (await rawPost(url, 'tools/list', {})).json();
+    const hints = Object.fromEntries(
+      result.tools.map((t: { name: string; annotations: Record<string, boolean> }) => [t.name, t.annotations]),
+    );
+    expect(hints.get_list).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(hints.delete_list).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(hints.remove_items).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(hints.compare_prices).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(Object.keys(hints)).toHaveLength(14);
   });
 });
 
@@ -103,30 +133,40 @@ describe('rate limits', () => {
   });
 });
 
-describe('client address from the trusted proxy only', () => {
-  const headers = { ...auth, 'cf-connecting-ip': '192.0.2.7', 'cf-ipcountry': 'IL' };
+describe('caller address only with the forwarding secret', () => {
+  const SECRET = 'f'.repeat(40);
+  const routes = { 'GET /v1/lists': () => ({ body: { lists: [] } }) };
+  const via = (ip: string, secret = SECRET) => ({ ...auth, 'x-shukal-forward-secret': secret, 'x-shukal-client-ip': ip });
 
-  it('passes the caller address and country on to Shukal when the request comes from the trusted proxy', async () => {
-    const { url, api } = await serve(
-      { 'GET /v1/lists': () => ({ body: { lists: [] } }) },
-      { TRUSTED_PROXY_ADDRESS: '127.0.0.1', RATE_LIMIT_PER_ADDRESS: '1' },
-    );
-    expect((await rawPost(url, 'tools/call', listLists, headers)).status).toBe(200);
-    expect(api.calls[0].headers.get('cf-connecting-ip')).toBe('192.0.2.7');
-    expect(api.calls[0].headers.get('cf-ipcountry')).toBe('IL');
-    // The address limit counts the caller, not the proxy: another caller behind the same proxy still gets through.
-    expect((await rawPost(url, 'tools/call', listLists, { ...headers, 'cf-connecting-ip': '192.0.2.8' })).status).toBe(200);
-    expect((await rawPost(url, 'tools/call', listLists, headers)).status).toBe(429);
+  it('with the secret, limits by the caller and passes secret and address on to Shukal with a token call', async () => {
+    const { url, api } = await serve(routes, { SHUKAL_FORWARD_SECRET: SECRET, RATE_LIMIT_PER_ADDRESS: '1' });
+    expect((await rawPost(url, 'tools/call', listLists, via('192.0.2.7'))).status).toBe(200);
+    expect(api.calls[0].headers.get('x-shukal-client-ip')).toBe('192.0.2.7');
+    expect(api.calls[0].headers.get('x-shukal-forward-secret')).toBe(SECRET);
+    expect((await rawPost(url, 'tools/call', listLists, via('192.0.2.8'))).status).toBe(200);
+    expect((await rawPost(url, 'tools/call', listLists, via('192.0.2.7'))).status).toBe(429);
   });
 
-  it('ignores those headers from any other peer and passes nothing on', async () => {
-    const { url, api } = await serve(
-      { 'GET /v1/lists': () => ({ body: { lists: [] } }) },
-      { TRUSTED_PROXY_ADDRESS: '10.0.0.9' },
-    );
+  it.each([
+    ['a wrong secret', via('192.0.2.7', 'g'.repeat(40))],
+    ['no secret', { ...auth, 'x-shukal-client-ip': '192.0.2.7', 'cf-connecting-ip': '192.0.2.7', 'cf-ipcountry': 'IL' }],
+    ['two addresses', via('192.0.2.7, 198.51.100.1')],
+    ['garbage', via('not-an-ip')],
+  ])('ignores the address with %s and forwards nothing', async (_case, headers) => {
+    const { url, api } = await serve(routes, { SHUKAL_FORWARD_SECRET: SECRET });
     expect((await rawPost(url, 'tools/call', listLists, headers)).status).toBe(200);
-    expect(api.calls[0].headers.get('cf-connecting-ip')).toBeNull();
-    expect(api.calls[0].headers.get('cf-ipcountry')).toBeNull();
+    for (const name of ['x-shukal-client-ip', 'x-shukal-forward-secret', 'cf-connecting-ip', 'cf-ipcountry'])
+      expect([name, api.calls[0].headers.get(name)]).toEqual([name, null]);
+  });
+
+  it('forwards nothing on a call without a token', async () => {
+    const { url, api } = await serve({ 'GET /v1/public/catalogue': () => ({ body: { products: [] } }) }, {
+      SHUKAL_FORWARD_SECRET: SECRET,
+    });
+    const search = { name: 'search_products', arguments: { query: 'חלב' } };
+    const headers = { 'x-shukal-forward-secret': SECRET, 'x-shukal-client-ip': '192.0.2.7' };
+    expect((await rawPost(url, 'tools/call', search, headers)).status).toBe(200);
+    expect(api.calls[0].headers.get('x-shukal-forward-secret')).toBeNull();
   });
 });
 
