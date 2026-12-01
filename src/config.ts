@@ -2,15 +2,22 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** A one-label name such as `web`: a container on the operator's private network, never a public host. */
+const privateName = (hostname: string) => /^[a-z0-9-]+$/u.test(hostname);
 
-/** https only, except a local Shukal API during development. */
+/** https only, except localhost or a one-label container name on the operator's private network. */
 const apiBaseUrl = z
   .url()
   .default('https://shukal.co.il')
   .transform(value => new URL(value))
-  .refine(url => url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname)), {
-    message: 'SHUKAL_API_BASE_URL must use https (http is allowed for localhost only)',
-  });
+  .refine(
+    url =>
+      url.protocol === 'https:' ||
+      (url.protocol === 'http:' && (LOCAL_HOSTS.has(url.hostname) || privateName(url.hostname))),
+    { message: 'SHUKAL_API_BASE_URL must use https (http only for localhost or a one-label container name)' },
+  );
+
+const perMinute = (fallback: number) => z.coerce.number().int().min(1).default(fallback);
 
 const list = z
   .string()
@@ -36,6 +43,15 @@ const envSchema = z.object({
   PRODUCT_REF_SECRET: z.string().min(32).optional(),
   SHUKAL_API_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
   SHUKAL_COMPARE_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  /** MCP requests per minute per access token and per client address (fixed one-minute window, this process). */
+  RATE_LIMIT_PER_TOKEN: perMinute(60),
+  RATE_LIMIT_PER_ADDRESS: perMinute(120),
+  /**
+   * The address of the one reverse proxy (a Cloudflare tunnel connector) whose `CF-Connecting-IP` and `CF-IPCountry`
+   * headers are believed. Requests from it are limited by that address, and the two headers are passed on to the
+   * Shukal API. Unset: the socket address is used and nothing is passed on.
+   */
+  TRUSTED_PROXY_ADDRESS: z.ipv4().or(z.ipv6()).optional(),
 });
 
 export interface Config {
@@ -48,11 +64,18 @@ export interface Config {
   refSecret: string;
   timeoutMs: number;
   compareTimeoutMs: number;
+  rateLimitPerToken: number;
+  rateLimitPerAddress: number;
+  trustedProxyAddress?: string;
 }
+
+/** An empty variable (as Compose passes `${X:-}`) counts as unset. */
+const withoutEmpty = (env: NodeJS.ProcessEnv) =>
+  Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
 
 /** Reads the environment. Never echoes values back: messages name the variable only. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = envSchema.safeParse(env);
+  const parsed = envSchema.safeParse(withoutEmpty(env));
   if (!parsed.success) {
     const names = parsed.error.issues.map(issue => issue.path.join('.')).join(', ');
     throw new Error(`Invalid configuration: ${names}`);
@@ -69,5 +92,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     refSecret: e.PRODUCT_REF_SECRET ?? randomBytes(32).toString('base64url'),
     timeoutMs: e.SHUKAL_API_TIMEOUT_MS,
     compareTimeoutMs: e.SHUKAL_COMPARE_TIMEOUT_MS,
+    rateLimitPerToken: e.RATE_LIMIT_PER_TOKEN,
+    rateLimitPerAddress: e.RATE_LIMIT_PER_ADDRESS,
+    trustedProxyAddress: e.TRUSTED_PROXY_ADDRESS,
   };
 }

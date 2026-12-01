@@ -14,7 +14,9 @@ user's own Shukal access token.
 
 ## Connect from an MCP client
 
-You need the server's address (`https://<host>/mcp`, where the operator hosts it) and a Shukal personal access token.
+You need the server's address and a Shukal personal access token. The hosted address will be
+`https://mcp.shukal.co.il/mcp` (a placeholder until it is announced as live; until then, run the server yourself as
+below).
 
 Clients that speak 2026-07-28 Streamable HTTP connect with the address and one header:
 
@@ -29,7 +31,7 @@ Example for a client configured with JSON (the exact file and key names depend o
   "mcpServers": {
     "shukal": {
       "type": "http",
-      "url": "https://<host>/mcp",
+      "url": "https://mcp.shukal.co.il/mcp",
       "headers": { "Authorization": "Bearer ${SHUKAL_TOKEN}" }
     }
   }
@@ -39,15 +41,26 @@ Example for a client configured with JSON (the exact file and key names depend o
 Example for Claude Code:
 
 ```sh
-claude mcp add --transport http shukal https://<host>/mcp --header "Authorization: Bearer $SHUKAL_TOKEN"
+claude mcp add --transport http shukal https://mcp.shukal.co.il/mcp --header "Authorization: Bearer $SHUKAL_TOKEN"
 ```
 
 Keep the token in an environment variable or the client's secret store, never in a file under version control, and
 never paste it into a chat. Without a token only `search_products` works (guest catalogue search).
 
-The server does not run an OAuth flow: Shukal has no OAuth authorization server yet, so the token is pasted into the
-client's settings. A client that tries OAuth discovery after a `401` finds the protected resource metadata but no
-authorization server; configure the header instead.
+## Authentication: token passthrough
+
+The caller sends their Shukal personal access token as a bearer token. The server checks only its shape, passes it to
+the Shukal API on each call of that one request, and keeps nothing: no session, no cache, no log line, no error text
+contains it (tested). A call that needs a token and has none gets `401` with
+`WWW-Authenticate: Bearer resource_metadata="..."` pointing at the RFC 9728 protected resource metadata.
+
+This is token passthrough. The MCP authorization specification discourages it: an MCP server should accept only
+tokens issued for itself and must not forward a client's token to another resource, because a third-party resource
+would then trust a token it never meant to accept, and audit trails and limits would blur. It is acceptable here
+because the token is not a third party's: Shukal issues it, Shukal is the only resource it is sent to, the same
+operator runs both, and Shukal still verifies the token, its scope and its limits on every call. This server adds no
+power the token does not already have. No OAuth authorization server is built; a client that tries OAuth discovery
+after a `401` finds the protected resource metadata but no authorization server, so configure the header instead.
 
 ## Create a personal access token in Shukal
 
@@ -130,13 +143,18 @@ Settings (environment variables):
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SHUKAL_API_BASE_URL` | `https://shukal.co.il` | Shukal API address. https only, except `localhost`. |
-| `PUBLIC_URL` | derived from the request | The public address of the MCP endpoint, e.g. `https://<host>/mcp`. Set it behind a proxy; it is the `resource` in the protected resource metadata. |
+| `SHUKAL_API_BASE_URL` | `https://shukal.co.il` | Shukal API address, fixed at start-up and never taken from a request. https only, except `localhost` or a one-label container name on a private network (`http://web:3000`). |
+| `PUBLIC_URL` | derived from the request | The public address of the MCP endpoint, e.g. `https://mcp.shukal.co.il/mcp`. Set it behind a proxy; it is the `resource` in the protected resource metadata. |
 | `HOST` / `PORT` | `127.0.0.1` / `3000` | Bind address (`0.0.0.0` in the Docker image). |
 | `ALLOWED_HOSTS` | localhost names on loopback | Comma list of accepted `Host` values (DNS-rebinding protection). Set it when exposed. |
 | `ALLOWED_ORIGINS` | none | Comma list of browser origins allowed to call; any other request with an `Origin` header gets 403. |
 | `PRODUCT_REF_SECRET` | random per process | Key (32+ characters) that signs product references. Set it when running more than one instance or across restarts. |
 | `SHUKAL_API_TIMEOUT_MS` / `SHUKAL_COMPARE_TIMEOUT_MS` | `15000` / `60000` | Timeouts for Shukal calls. Reads are retried at most twice on network errors, 502 and 504; writes and comparisons never. |
+| `RATE_LIMIT_PER_TOKEN` / `RATE_LIMIT_PER_ADDRESS` | `60` / `120` | MCP requests per minute per access token and per client address; over it: `429` with `Retry-After`. Counted in memory per process; a token is counted under its SHA-256. |
+| `TRUSTED_PROXY_ADDRESS` | none | The address of the one reverse proxy (a Cloudflare tunnel connector) whose `CF-Connecting-IP` and `CF-IPCountry` headers are believed. From it, the caller's address is used for the address limit and both headers are passed on to Shukal; from any other peer they are ignored. |
+
+Other limits: request bodies over 256 KiB get `413`; a request must arrive within 30 s (headers within 10 s). On
+`SIGTERM` the server stops taking connections, lets requests in flight finish for up to 10 s, then exits.
 
 Endpoints: `POST /mcp` (MCP), `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728 metadata), `GET /health`.
 
@@ -144,7 +162,13 @@ Development: `npm run lint`, `npm run typecheck`, `npm test` (the Shukal API is 
 
 ## Known limits
 
-- Shukal accepts token requests only from Israeli networks (`403 ISRAEL_ONLY` otherwise), so the server must run with
-  an Israeli egress address.
-- Comparison quotas and rate limits are Shukal's. Limits that Shukal applies per network address apply to the server's
-  address, shared by everyone who uses the same hosted server.
+- Shukal accepts requests only from Israeli networks (`403 ISRAEL_ONLY` otherwise). Behind a trusted proxy that passes
+  on the caller's address and country, that is the caller's network: an MCP client that runs in a cloud outside Israel
+  is refused. A self-hosted server without such a proxy is judged by its own egress address.
+- Comparison quotas and rate limits are Shukal's. Behind a trusted proxy they count the caller's address; otherwise
+  every user of one server shares the server's address.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Runtime dependencies are MIT (`zod`, `hono`, `@hono/node-server`) or Apache-2.0
+(`@modelcontextprotocol/*`).

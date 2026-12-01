@@ -78,3 +78,24 @@ export const line = (productId: string, quantity = 1) => ({ productId, quantity,
 /** The text of a tool result. */
 export const textOf = (result: unknown) =>
   ((result as { content: { text: string }[] }).content ?? []).map(part => part.text).join('\n');
+
+/** One raw 2026-07-28 Streamable HTTP POST (no SDK client), for checks on the HTTP layer itself. */
+export function rawPost(url: URL, method: string, params: Record<string, unknown>, headers: Record<string, string> = {}) {
+  const meta = {
+    'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+    'io.modelcontextprotocol/clientInfo': { name: 'raw', version: '1' },
+    'io.modelcontextprotocol/clientCapabilities': {},
+  };
+  return fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': '2026-07-28',
+      'mcp-method': method,
+      ...(typeof params.name === 'string' ? { 'mcp-name': params.name } : {}),
+      ...headers,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { ...params, _meta: meta } }),
+  });
+}

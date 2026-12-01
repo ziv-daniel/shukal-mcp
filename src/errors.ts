@@ -21,7 +21,9 @@ const GUIDANCE: Record<string, string> = {
   INVALID_TOKEN:
     'The access token is invalid, expired (tokens last one year), revoked or replaced. Tell the user to create a ' +
     'new one in Shukal (Account, "חיבור MCP") and update the connection. Do not retry.',
-  ISRAEL_ONLY: 'Shukal accepts requests only from an Israeli network, and this server is not on one. Do not retry.',
+  ISRAEL_ONLY:
+    'Shukal accepts requests only from Israeli networks, and this request did not come from one (an MCP client ' +
+    'that runs in a cloud outside Israel is refused too). Do not retry.',
   EMAIL_VERIFICATION_REQUIRED: 'The user must verify their email address in Shukal first.',
   PAT_NOT_ALLOWED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
   ORIGIN_DENIED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
@@ -44,7 +46,9 @@ const GUIDANCE: Record<string, string> = {
   UNKNOWN_PRODUCT: 'That product is not in the Shukal catalogue. Search again with search_products.',
 };
 
-const text = (value: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: value }] });
+/** Anything shaped like a Shukal token is cut out of an error, even if an upstream message ever echoed one. */
+const redact = (value: string) => value.replace(/spat_[A-Za-z0-9_-]+/gu, 'spat_[redacted]');
+const text = (value: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: redact(value) }] });
 
 /** Details without bulky or private fields (a list copy) so the result stays small. */
 function safeDetails(details: unknown): unknown {

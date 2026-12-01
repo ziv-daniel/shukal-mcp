@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Remote, stateless MCP server (protocol revision 2026-07-28) for Shukal grocery lists and price comparison",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=26"

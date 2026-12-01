@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { hostHeaderValidation, localhostHostValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, type AuthInfo } from '@modelcontextprotocol/server';
 import type { Config } from './config.js';
+import { RateLimiter, tokenKey } from './rate-limit.js';
 import { RefSigner } from './refs.js';
 import { ShukalApi, type FetchLike } from './shukal-api.js';
 import { createShukalServer, PUBLIC_TOOLS, SERVER_NAME, SERVER_VERSION } from './tools.js';
@@ -46,6 +47,21 @@ function challenge(res: ServerResponse, config: Config, req: IncomingMessage, er
   json(res, 401, { error: error ?? 'unauthorized' }, { 'www-authenticate': `Bearer ${params.join(', ')}` });
 }
 
+/**
+ * The caller's address, and the Cloudflare headers to pass on to Shukal. They are believed only from the configured
+ * proxy (the tunnel connector, which receives them from Cloudflare's edge); from any other peer they are ignored.
+ */
+function clientOf(req: IncomingMessage, config: Config): { address: string; forward: Record<string, string> } {
+  const peer = (req.socket.remoteAddress ?? '').replace(/^::ffff:/u, '');
+  const ip = req.headers['cf-connecting-ip'];
+  if (!config.trustedProxyAddress || peer !== config.trustedProxyAddress || typeof ip !== 'string')
+    return { address: peer, forward: {} };
+  const country = req.headers['cf-ipcountry'];
+  const forward: Record<string, string> = { 'cf-connecting-ip': ip };
+  if (typeof country === 'string') forward['cf-ipcountry'] = country;
+  return { address: ip, forward };
+}
+
 export interface AppOptions {
   /** Replaces the global fetch for calls to the Shukal API (tests). */
   fetch?: FetchLike;
@@ -53,15 +69,17 @@ export interface AppOptions {
 
 export function createApp(config: Config, options: AppOptions = {}): Server {
   const refs = new RefSigner(config.refSecret);
+  const limiter = new RateLimiter();
   const handler = createMcpHandler(
     ({ authInfo }) =>
       createShukalServer({
         api: new ShukalApi({
           baseUrl: config.apiBaseUrl,
-          token: authInfo?.token,
+          token: authInfo?.token || undefined,
           timeoutMs: config.timeoutMs,
           userAgent: `${SERVER_NAME}/${SERVER_VERSION}`,
           fetch: options.fetch,
+          forwardHeaders: (authInfo?.extra?.forward as Record<string, string> | undefined) ?? {},
         }),
         refs,
         compareTimeoutMs: config.compareTimeoutMs,
@@ -76,7 +94,18 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
         ? localhostHostValidation()
         : null;
 
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
+    try {
+      await route(req, res);
+    } catch {
+      // Nothing about the request or the error is logged or echoed: either could carry the token.
+      if (!res.headersSent) json(res, 500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Internal error' } });
+      else res.destroy();
+    }
+  });
+  return server;
+
+  async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = new URL(req.url ?? '/', 'http://local').pathname;
     if (req.method === 'GET' && path === '/health') return json(res, 200, { status: 'ok' });
     if (req.method === 'GET' && (path === PRM_PATH || path === `${PRM_PATH}${MCP_PATH}`))
@@ -94,14 +123,43 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
 
     const header = req.headers.authorization;
     const token = header === undefined ? undefined : BEARER.exec(header)?.[1];
+    const client = clientOf(req, config);
+    const keys: Array<[string, number]> = [[`a:${client.address}`, config.rateLimitPerAddress]];
+    if (token) keys.push([tokenKey(token), config.rateLimitPerToken]);
+    // Counted before the 401 below, so a client that keeps calling without a token is limited too.
+    const wait = limiter.take(keys);
+    if (wait > 0)
+      return json(
+        res,
+        429,
+        { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many requests' } },
+        { 'retry-after': String(wait) },
+      );
+
     if (header !== undefined && token === undefined) return challenge(res, config, req, 'invalid_token');
     const name = mcpName(req);
     if (!token && req.headers['mcp-method'] === 'tools/call' && name !== undefined && !PUBLIC_TOOLS.has(name))
       return challenge(res, config, req);
 
     // Pass-through only: the token is never verified, stored or logged here. Shukal verifies it on every API call.
-    const auth: AuthInfo | undefined = token ? { token, clientId: 'shukal-pat', scopes: [] } : undefined;
+    const auth: AuthInfo = { token: token ?? '', clientId: 'shukal-pat', scopes: [], extra: { forward: client.forward } };
     (req as IncomingMessage & { auth?: AuthInfo }).auth = auth;
     await serveMcp(req, res);
+  }
+}
+
+/** Stops taking connections, lets requests in flight finish, and gives up after `graceMs`. */
+export function shutdown(server: Server, graceMs = 10_000): Promise<void> {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      server.closeAllConnections();
+      resolve();
+    }, graceMs);
+    timer.unref();
+    server.close(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+    server.closeIdleConnections();
   });
 }

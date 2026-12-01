@@ -34,6 +34,8 @@ export interface ShukalApiOptions {
   timeoutMs: number;
   userAgent: string;
   fetch?: FetchLike;
+  /** Headers sent on every call (the caller's address from the trusted proxy). */
+  forwardHeaders?: Record<string, string>;
 }
 
 export interface CallOptions {
@@ -97,10 +99,13 @@ export class ShukalApi {
 
   private fetchOnce(method: string, path: string, call: CallOptions): Promise<Response> {
     const url = new URL(path, this.options.baseUrl);
+    // The upstream is fixed by configuration: a path that would resolve to another origin is never fetched.
+    if (url.origin !== this.options.baseUrl.origin) throw new Error('Refused: path leaves the Shukal API');
     for (const [key, value] of Object.entries(call.query ?? {})) url.searchParams.set(key, value);
     const headers: Record<string, string> = {
       accept: 'application/json',
       'user-agent': this.options.userAgent,
+      ...this.options.forwardHeaders,
       ...call.headers,
     };
     if (this.options.token) headers.authorization = `Bearer ${this.options.token}`;
