@@ -396,7 +396,8 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       const list = await mutate(id, latest => {
         // The person confirmed this exact revision: never carry their answer over to a list they have not seen.
         if (bulk && latest.revision !== current.revision) throw stale();
-        const lines = latest.items.filter(line => productIds.includes(line.productId));
+        // Only the lines that were counted above: one that appeared since then was not part of that decision.
+        const lines = latest.items.filter(line => removing.some(counted => counted.productId === line.productId));
         return {
           changes: lines.map(line => ({ productId: line.productId, before: lineOf(line), after: null })),
           confirmBulk: bulk,

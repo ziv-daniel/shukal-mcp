@@ -68,6 +68,21 @@ describe('removing lines', () => {
     expect(s.headers()).toEqual([LIST_ID]);
   });
 
+  it('never removes a requested line that appeared after the decision not to ask', async () => {
+    const items = ['gtin:1', 'gtin:3', 'gtin:4', 'gtin:5'].map(id => storedLine(id));
+    const s = await start(items, {
+      [`PATCH /v1/lists/${LIST_ID}`]: call => {
+        if (s.api.state.revision > 3) return strictPatch(call);
+        s.api.state.items.push(storedLine('gtin:2'));
+        s.api.state.revision += 1;
+        return { status: 409, body: { error: { code: 'LINE_CONFLICT', message: 'x' } } };
+      },
+    });
+    const strictPatch = s.api.routes[`PATCH /v1/lists/${LIST_ID}`];
+    await s.remove(['gtin:1', 'gtin:2']);
+    expect(ids(s.api.state.items)).toEqual(['gtin:3', 'gtin:4', 'gtin:5', 'gtin:2']);
+  });
+
   it('does not send the header when an unconfirmed single removal becomes the last line', async () => {
     const s = await start([storedLine('gtin:1'), storedLine('gtin:2')], {
       [`PATCH /v1/lists/${LIST_ID}`]: call => {
