@@ -1,0 +1,31 @@
+{
+  "name": "shukal-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Remote, stateless MCP server (protocol revision 2026-07-28) for Shukal grocery lists and price comparison",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "node --experimental-strip-types src/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "lint": "oxlint --deny-warnings src test",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@types/node": "^26.6.11",
+    "oxlint": "^1.96.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
