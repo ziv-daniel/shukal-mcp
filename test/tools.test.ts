@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CONFIRMATION_TTL_MS } from '../src/confirm.js';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import {
   connect,
@@ -184,6 +185,40 @@ describe('bulk removal', () => {
     expect(server.calls.find(c => c.method === 'PATCH')?.headers.get('x-kaniti-confirm-delete')).toBe(LIST_ID);
   });
 
+  it('asks for two lines too: only a single-line removal goes without confirmation', async () => {
+    const server = await raw(routes);
+    const two = { name: 'remove_items', arguments: { listId: LIST_ID, productIds: ['gtin:0', 'gtin:1'] } };
+    expect((await server.ask(two)).resultType).toBe('input_required');
+    expect(server.calls.some(c => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('refuses a replayed "yes": the list revision moved when the first one was acted on', async () => {
+    let revision = 3;
+    const server = await raw({
+      [`GET ${listPath}`]: () => ({ body: { list: list(many, { revision }) } }),
+      [`PATCH ${listPath}`]: () => {
+        revision += 1;
+        return { body: { list: list([], { revision }) } };
+      },
+    });
+    const first = await server.ask(params);
+    expect((await server.answer(params, first.requestState, 'accept')).isError).toBeFalsy();
+    const replay = await server.answer(params, first.requestState, 'accept');
+    expect(JSON.stringify(replay)).toContain('CONFIRMATION_STALE');
+    expect(server.calls.filter(c => c.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('refuses an answer given after the confirmation expired', async () => {
+    const server = await raw(routes);
+    const first = await server.ask(params);
+    const later = Date.now() + CONFIRMATION_TTL_MS + 1_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    const expired = await server.answer(params, first.requestState, 'accept');
+    vi.restoreAllMocks();
+    expect(JSON.stringify(expired)).toContain('CONFIRMATION_STALE');
+    expect(server.calls.some(c => c.method === 'PATCH')).toBe(false);
+  });
+
   it('removes nothing when the person declines', async () => {
     const server = await raw(routes);
     const first = await server.ask(params);
@@ -326,8 +361,8 @@ describe('delete_list', () => {
     const first = await server.ask(params);
     expect(first.resultType).toBe('input_required');
     expect(first.inputRequests.confirm.params.message).toContain('קניות לשבת');
-    // An answer with a state the server did not mint (or for another list) is asked again, never acted on.
-    expect((await server.answer(params, 'forged.state', 'accept')).resultType).toBe('input_required');
+    // An answer with a state the server did not mint (or for another list) is refused, never acted on.
+    expect(JSON.stringify(await server.answer(params, 'forged.state', 'accept'))).toContain('CONFIRMATION_STALE');
     expect(deletes(server.calls)).toHaveLength(0);
     const done = await server.answer(params, first.requestState, 'accept');
     expect(done.isError).toBeFalsy();

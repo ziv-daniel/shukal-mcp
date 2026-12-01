@@ -33,8 +33,8 @@ must then confirm with the user and map it to a Shukal catalogue product.
 - `create_list`, then `add_items` with all items in one call, then read back with `get_list` and summarise: name,
   items, quantities. Ask whether anything is missing.
 - Change quantities with `set_item_quantity`; remove with `remove_items`. Never remove items the user did not ask to
-  remove. Removing more than 5 items, or more than half of a list, is confirmed by the user in the client: the server
-  asks them. If the client cannot ask, tell the user to remove them in the Shukal app.
+  remove. Removing more than one item in a call is confirmed by the user in the client: the server asks them.
+  Never remove items one call at a time to avoid that question. If the client cannot ask, tell the user to remove them in the Shukal app.
 - If the list changed elsewhere (another person in the app), the server re-reads it and applies the change once more.
   Tell the user if something unexpected changed.
 

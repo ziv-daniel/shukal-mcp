@@ -36,9 +36,19 @@ export class RefSigner {
     return payload?.startsWith('p|') ? payload.slice(2) : null;
   }
 
-  /** The signed requestState of one confirmation round (personConfirms): the action, bound to its list and items. */
-  confirmation(action: string): string {
-    return this.sign(`c|${action}`);
+  /**
+   * The signed requestState of one confirmation round (personConfirms): the action (bound to its list, the list's
+   * revision and the items) and the time it expires.
+   */
+  confirmation(action: string, expiresAt: number): string {
+    return this.sign(`c|${JSON.stringify([action, expiresAt])}`);
+  }
+
+  confirmationOf(state: string): { action: string; expiresAt: number } | null {
+    const payload = this.open(state);
+    if (!payload?.startsWith('c|')) return null;
+    const [action, expiresAt] = JSON.parse(payload.slice(2)) as [string, number];
+    return { action, expiresAt };
   }
 
   /** A reference to one substitute offered for one original product, for choose_substitute. */

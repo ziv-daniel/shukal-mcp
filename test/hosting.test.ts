@@ -210,7 +210,7 @@ describe('no SSRF: the upstream is fixed by configuration', () => {
   });
 
   it('accepts http only for localhost or a one-label container name', () => {
-    expect(loadConfig({ SHUKAL_API_BASE_URL: 'http://web:3000' }).apiBaseUrl.host).toBe('web:3000');
+    expect(loadConfig({ SHUKAL_API_BASE_URL: 'http://api:8080' }).apiBaseUrl.host).toBe('api:8080');
     expect(() => loadConfig({ SHUKAL_API_BASE_URL: 'http://shukal.example' })).toThrow(/SHUKAL_API_BASE_URL/u);
     expect(loadConfig({ PRODUCT_REF_SECRET: '' }).refSecret.length).toBeGreaterThan(30);
   });

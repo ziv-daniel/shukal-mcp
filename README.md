@@ -87,7 +87,7 @@ delete the account.
 | `rename_list` | Rename a list. | yes | |
 | `add_items` | Add products by `productRef` only; an existing line's quantity grows. | yes | |
 | `set_item_quantity` | Change the quantity of a line. | yes | |
-| `remove_items` | Remove lines. | yes | The person, in the client, when removing more than 5 lines or more than half the list |
+| `remove_items` | Remove lines. | yes | The person, in the client, when removing more than one line in a call |
 | `find_substitutes` | Products a store sells in place of a list product it lacks (from a comparison). | yes | |
 | `choose_substitute` | Save the substitute the user chose (by `substituteRef`). | yes | |
 | `cancel_substitute` | Undo a saved substitute. | yes | |
@@ -101,9 +101,9 @@ Rules the server enforces, not only describes:
   call `get_quota`, tell the user what remains and get an explicit yes first. A comparison is never retried
   automatically.
 - **Deletion and bulk removal are confirmed by the person, not the model.** `delete_list` (after checking that the user
-  owns the list) and `remove_items` over Shukal's threshold return an MCP elicitation (`input_required`, protocol
+  owns the list) and `remove_items` of more than one line return an MCP elicitation (`input_required`, protocol
   2026-07-28) that the client shows to the person. Only an accepted answer, with the server's signed state for that
-  exact list and set of items, sends Shukal's confirmation header (`X-Kaniti-Confirm-Delete: <list id>`). A declined
+  exact list, list revision and set of items, given within 5 minutes, sends Shukal's confirmation header (`X-Kaniti-Confirm-Delete: <list id>`). A declined
   answer changes nothing. A client without the `elicitation` capability is refused (`CONFIRMATION_UNAVAILABLE`), and
   the person does it in the Shukal app.
 - **No invented products.** `add_items` and `choose_substitute` accept only references minted by `search_products` and
@@ -117,8 +117,9 @@ Rules the server enforces, not only describes:
 
 - **Untrusted text reaches the model.** Product names come from retailers' price files; list names, notes and items on
   a shared list can be written by another account. Any of it can carry instructions aimed at the model. The server
-  marks nothing as trusted, and the two irreversible actions (deleting a list, removing many items) need the person's
-  own answer to an elicitation, never the model's.
+  marks nothing as trusted, and the two irreversible actions (deleting a list, removing more than one item in a call)
+  need the person's own answer to an elicitation, never the model's. An answer is bound to the list's revision and
+  expires after 5 minutes, so it cannot be replayed.
 - **Keep per-call approval on state-changing tools.** Auto-approve at most the read-only ones (`readOnlyHint: true`):
   `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`. Every other tool changes something:
 
@@ -128,14 +129,20 @@ Rules the server enforces, not only describes:
   | `rename_list` | A list's name |
   | `add_items` | Adds lines or raises quantities |
   | `set_item_quantity` | One line's quantity |
-  | `remove_items` | Removes lines (many at once only after the person's elicitation answer) |
+  | `remove_items` | Removes lines (more than one per call only after the person's elicitation answer) |
   | `choose_substitute` / `cancel_substitute` | The saved substitute for one product |
   | `compare_prices` | Nothing on a list; uses one comparison from the account's quota |
   | `delete_list` | Deletes a whole list (only after the person's elicitation answer) |
 
 - Tool annotations are set honestly: reads are `readOnlyHint: true`; `rename_list`, `set_item_quantity`,
   `remove_items` and `delete_list` are `destructiveHint: true`.
-- A Shukal token has no read-only scope today: whoever holds it can use every tool above.
+- **Single-line removals are not confirmed by the server.** Removing one line per call is ordinary editing; a model
+  that loops over single removals is bounded only by the client's per-call approval, so keep it on `remove_items`.
+- **The token can do more than these tools.** A Shukal token is not limited to what this server exposes: a client that
+  calls the Shukal API directly with it can, for example, mark list lines as done and finish a shopping trip without
+  any confirmation. This server has no tool for those.
+- A Shukal token has no read-only scope today: whoever holds it can use every tool above and those API routes. A
+  read-only scope is a planned follow-up.
 
 ## Privacy
 
@@ -170,7 +177,7 @@ Settings (environment variables):
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SHUKAL_API_BASE_URL` | `https://shukal.co.il` | Shukal API address, fixed at start-up and never taken from a request. https only, except `localhost` or a one-label container name on a private network (`http://web:3000`). |
+| `SHUKAL_API_BASE_URL` | `https://shukal.co.il` | Shukal API address, fixed at start-up and never taken from a request. https only, except `localhost` or a one-label container name on a private network (for example `http://api:8080`). |
 | `PUBLIC_URL` | derived from the request | The public address of the MCP endpoint, e.g. `https://shukal.co.il/mcp`. Set it behind a proxy; it is the `resource` in the protected resource metadata. |
 | `HOST` / `PORT` | `127.0.0.1` / `3000` | Bind address (`0.0.0.0` in the Docker image). |
 | `ALLOWED_HOSTS` | localhost names on loopback | Comma list of accepted `Host` values (DNS-rebinding protection). Set it when exposed. |
