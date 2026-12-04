@@ -9,6 +9,15 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 export class RefSigner {
   constructor(private readonly secret: string) {}
 
+  /**
+   * A signer whose key is derived from the caller's own access token. Used for confirmations: it needs no shared
+   * secret, so it verifies on any process or after a restart (PRODUCT_REF_SECRET may be unset, giving every
+   * process its own random key), and a state minted for one user never verifies for another.
+   */
+  static forToken(token: string): RefSigner {
+    return new RefSigner(createHmac('sha256', 'shukal-mcp-confirmation').update(token).digest('base64url'));
+  }
+
   private mac(payload: string): string {
     return createHmac('sha256', this.secret).update(payload).digest('base64url').slice(0, 22);
   }
