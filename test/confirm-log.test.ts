@@ -50,21 +50,21 @@ describe('confirmation diagnostics (stderr)', () => {
     expectClean(s.logged());
   });
 
-  it('logs bad_signature, missing_inputResponses and declined', async () => {
+  it('logs reask_bad_signature, missing_inputResponses and declined', async () => {
     const s = await setup(deleteRoutes());
     const first = await s.send(del);
     await s.send({ ...del, ...accept, requestState: 'forged.state' });
     await s.send({ ...del, requestState: first.requestState });
     await s.send({ ...del, requestState: first.requestState, inputResponses: { confirm: { action: 'decline' } } });
     expect(s.logged().slice(1)).toEqual([
-      'shukal-mcp confirm tool=delete_list reason=bad_signature requestState=1 inputResponses=1',
+      'shukal-mcp confirm tool=delete_list reason=reask_bad_signature requestState=1 inputResponses=1',
       'shukal-mcp confirm tool=delete_list reason=missing_inputResponses requestState=1 inputResponses=0',
       'shukal-mcp confirm tool=delete_list reason=declined requestState=1 inputResponses=1',
     ]);
     expectClean(s.logged());
   });
 
-  it('logs wrong_action when the list moved on, and expired after the time limit', async () => {
+  it('logs reask_wrong_action when the list moved on, and reask_expired after the time limit', async () => {
     let revision = 3;
     const s = await setup(deleteRoutes(() => revision));
     const first = await s.send(del);
@@ -74,8 +74,8 @@ describe('confirmation diagnostics (stderr)', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CONFIRMATION_TTL_MS + 1_000);
     await s.send({ ...del, ...accept, requestState: first.requestState });
     expect(s.logged().slice(1)).toEqual([
-      'shukal-mcp confirm tool=delete_list reason=wrong_action requestState=1 inputResponses=1',
-      'shukal-mcp confirm tool=delete_list reason=expired requestState=1 inputResponses=1',
+      'shukal-mcp confirm tool=delete_list reason=reask_wrong_action requestState=1 inputResponses=1',
+      'shukal-mcp confirm tool=delete_list reason=reask_expired requestState=1 inputResponses=1',
     ]);
     expectClean(s.logged());
   });

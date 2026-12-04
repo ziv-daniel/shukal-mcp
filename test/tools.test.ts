@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIRMATION_TTL_MS } from '../src/confirm.js';
+import { RefSigner } from '../src/refs.js';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import {
   connect,
@@ -192,7 +193,7 @@ describe('bulk removal', () => {
     expect(server.calls.some(c => c.method === 'PATCH')).toBe(false);
   });
 
-  it('refuses a replayed "yes": the list revision moved when the first one was acted on', async () => {
+  it('re-asks a replayed "yes": the list revision moved when the first one was acted on, nothing repeats', async () => {
     let revision = 3;
     const server = await raw({
       [`GET ${listPath}`]: () => ({ body: { list: list(many, { revision }) } }),
@@ -204,19 +205,24 @@ describe('bulk removal', () => {
     const first = await server.ask(params);
     expect((await server.answer(params, first.requestState, 'accept')).isError).toBeFalsy();
     const replay = await server.answer(params, first.requestState, 'accept');
-    expect(JSON.stringify(replay)).toContain('CONFIRMATION_STALE');
+    expect(replay.resultType).toBe('input_required');
+    expect(replay.requestState).not.toBe(first.requestState);
     expect(server.calls.filter(c => c.method === 'PATCH')).toHaveLength(1);
   });
 
-  it('refuses an answer given after the confirmation expired', async () => {
+  it('re-asks (does not delete) when an accept arrives with an expired state, then the fresh retry deletes', async () => {
     const server = await raw(routes);
     const first = await server.ask(params);
     const later = Date.now() + CONFIRMATION_TTL_MS + 1_000;
     vi.spyOn(Date, 'now').mockReturnValue(later);
     const expired = await server.answer(params, first.requestState, 'accept');
     vi.restoreAllMocks();
-    expect(JSON.stringify(expired)).toContain('CONFIRMATION_STALE');
+    expect(expired.resultType).toBe('input_required');
+    expect(JSON.stringify(expired)).not.toContain('CONFIRMATION_STALE');
     expect(server.calls.some(c => c.method === 'PATCH')).toBe(false);
+    const done = await server.answer(params, expired.requestState, 'accept');
+    expect(done.isError).toBeFalsy();
+    expect(server.calls.some(c => c.method === 'PATCH')).toBe(true);
   });
 
   it('removes nothing when the person declines', async () => {
@@ -361,14 +367,47 @@ describe('delete_list', () => {
     const first = await server.ask(params);
     expect(first.resultType).toBe('input_required');
     expect(first.inputRequests.confirm.params.message).toContain('קניות לשבת');
-    // An answer with a state the server did not mint (or for another list) is refused, never acted on.
-    expect(JSON.stringify(await server.answer(params, 'forged.state', 'accept'))).toContain('CONFIRMATION_STALE');
+    // An answer with a state the server did not mint is never acted on: the person is asked again, with a fresh state.
+    const forged = await server.answer(params, 'forged.state', 'accept');
+    expect(forged.resultType).toBe('input_required');
+    expect(forged.requestState).not.toBe('forged.state');
     expect(deletes(server.calls)).toHaveLength(0);
     const done = await server.answer(params, first.requestState, 'accept');
     expect(done.isError).toBeFalsy();
     const [del] = deletes(server.calls);
     expect(del.headers.get('x-kaniti-confirm-delete')).toBe(LIST_ID);
     expect(del.body).toEqual({ revision: 3 });
+  });
+});
+
+describe('delete_list replayed states', () => {
+  const routes = (): Record<string, Route> => ({
+    [`GET ${listPath}`]: () => ({ body: { list: list([]) } }),
+    [`DELETE ${listPath}`]: () => ({ body: { ok: true } }),
+  });
+  const deletes = (calls: Call[]) => calls.filter(c => c.method === 'DELETE');
+  const params = { name: 'delete_list', arguments: { listId: LIST_ID } };
+  const future = () => Date.now() + CONFIRMATION_TTL_MS;
+
+  it.each([
+    ['another action', () => RefSigner.forToken(TOKEN).confirmation('remove|x|1|a', future())],
+    ['another key', () => new RefSigner('some-other-key').confirmation('delete|x', future())],
+  ])('a state for %s is re-asked with a fresh state, and its accept deletes nothing', async (_name, mint) => {
+    const server = await raw(routes());
+    const replay = await server.answer(params, mint(), 'accept');
+    expect(replay.resultType).toBe('input_required');
+    expect(JSON.stringify(replay)).not.toContain('CONFIRMATION_STALE');
+    expect(deletes(server.calls)).toHaveLength(0);
+    const done = await server.answer(params, replay.requestState, 'accept');
+    expect(done.isError).toBeFalsy();
+    expect(deletes(server.calls)).toHaveLength(1);
+  });
+
+  it('a decline with a valid state still refuses', async () => {
+    const server = await raw(routes());
+    const first = await server.ask(params);
+    expect(JSON.stringify(await server.answer(params, first.requestState, 'decline'))).toContain('DECLINED');
+    expect(deletes(server.calls)).toHaveLength(0);
   });
 });
 
