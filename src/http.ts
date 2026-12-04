@@ -97,6 +97,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
           forwardHeaders: (authInfo?.extra?.forward as Record<string, string> | undefined) ?? {},
         }),
         refs,
+        confirmRefs: RefSigner.forToken(authInfo?.token ?? ''),
         compareTimeoutMs: config.compareTimeoutMs,
       }),
     { maxRequestBodySize: 256 * 1024 },

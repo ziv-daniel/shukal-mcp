@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { McpServer, type CallToolResult, type InputRequiredResult } from '@modelcontextprotocol/server';
-import { personConfirms, stale, type ConfirmContext } from './confirm.js';
+import { logConfirm, personConfirms, stale, type ConfirmContext } from './confirm.js';
 import { z } from 'zod';
 import { AUTH_REQUIRED_MESSAGE, ToolRefusal, toToolError } from './errors.js';
 import type { RefSigner } from './refs.js';
@@ -170,12 +170,14 @@ function storeView(store: StoreBasket) {
 export interface ToolDeps {
   api: ShukalApi;
   refs: RefSigner;
+  /** Signs confirmations with a key derived from the caller's token (see RefSigner.forToken). */
+  confirmRefs: RefSigner;
   compareTimeoutMs: number;
 }
 
 /** Registers every tool on a per-request server. The token lives inside `api` for this request only. */
 export function registerTools(server: McpServer, deps: ToolDeps): void {
-  const { api, refs } = deps;
+  const { api, refs, confirmRefs } = deps;
 
   // The SDK validates arguments against `inputSchema` before the callback runs; the loose signature only keeps the
   // generic wrapper simple.
@@ -390,12 +392,15 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       if (bulk) {
         const action = `remove|${id}|${current.revision}|${[...productIds].sort().join(',')}`;
         const question = `Remove ${removing.length} of ${current.items.length} items from the list "${current.name}"?`;
-        const asking = personConfirms(ctx, refs, action, question);
+        const asking = personConfirms(ctx, confirmRefs, { tool: 'remove_items', action, message: question });
         if (asking) return asking;
       }
       const list = await mutate(id, latest => {
         // The person confirmed this exact revision: never carry their answer over to a list they have not seen.
-        if (bulk && latest.revision !== current.revision) throw stale();
+        if (bulk && latest.revision !== current.revision) {
+          logConfirm({ tool: 'remove_items', requestState: true, inputResponses: true }, 'reason=revision_moved');
+          throw stale();
+        }
         // Only the lines that were counted above: one that appeared since then was not part of that decision.
         const lines = latest.items.filter(line => removing.some(counted => counted.productId === line.productId));
         return {
@@ -550,7 +555,11 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       if (list.permission !== 'owner')
         throw new ToolRefusal('NOT_OWNER', 'Only the owner can delete this list. Nothing was deleted.');
       const question = `Delete the list "${list.name}" (${list.items.length} items) permanently?`;
-      const asking = personConfirms(ctx, refs, `delete|${id}|${list.revision}`, question);
+      const asking = personConfirms(ctx, confirmRefs, {
+        tool: 'delete_list',
+        action: `delete|${id}|${list.revision}`,
+        message: question,
+      });
       if (asking) return asking;
       await api.send(deletedSchema, 'DELETE', `/v1/lists/${id}`, {
         body: { revision: list.revision },
