@@ -36,7 +36,7 @@ export const CONFIRMATION_TTL_MS = 5 * 60_000;
 export const stale = () =>
   new ToolRefusal(
     'CONFIRMATION_STALE',
-    'That confirmation is for another state of the list, was already used, or expired. Nothing was changed. Call ' +
+    'The list changed after the person confirmed. Nothing was changed. Call ' +
       'the tool again so the user is asked about the list as it is now.',
   );
 
@@ -71,17 +71,24 @@ export function personConfirms(
   }
   if (typeof given === 'string') {
     const state = refs.confirmationOf(given);
-    const bad = !state ? 'bad_signature' : state.action !== action ? 'wrong_action' : Date.now() > state.expiresAt ? 'expired' : '';
-    if (bad) {
-      refuse(bad);
-      throw stale();
+    // An unusable state (forged, another user's, another action or list revision, expired) is a client replaying an
+    // earlier attempt: never refuse it and never act on its answer, ask the person again with a fresh state.
+    const reask = !state
+      ? 'reask_bad_signature'
+      : state.action !== action
+        ? 'reask_wrong_action'
+        : Date.now() > state.expiresAt
+          ? 'reask_expired'
+          : '';
+    if (reask) logConfirm(seen, `reason=${reask}`);
+    else {
+      if (acceptedContent(responses, KEY, answer)) return null;
+      if (inputResponse(responses, KEY).kind === 'elicit') {
+        refuse('declined');
+        throw new ToolRefusal('DECLINED', 'The user did not confirm. Nothing was changed.');
+      }
+      refuse(responses === undefined ? 'missing_inputResponses' : 'unusable_inputResponses');
     }
-    if (acceptedContent(responses, KEY, answer)) return null;
-    if (inputResponse(responses, KEY).kind === 'elicit') {
-      refuse('declined');
-      throw new ToolRefusal('DECLINED', 'The user did not confirm. Nothing was changed.');
-    }
-    refuse(responses === undefined ? 'missing_inputResponses' : 'unusable_inputResponses');
   }
   return inputRequired({
     inputRequests: {

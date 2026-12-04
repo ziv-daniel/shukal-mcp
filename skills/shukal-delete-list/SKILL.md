@@ -118,7 +118,7 @@ Products, stores, prices and numbers in these dialogues are invented. Never reus
 | `NOT_OWNER`, `LIST_OWNER_REQUIRED` | Only the owner can delete this list. Nothing was deleted. |
 | `CONFIRMATION_UNAVAILABLE` | This client cannot ask the human. They delete the list in the Shukal app. Do not look for a workaround. |
 | `DECLINED` | The human said no in the client. Nothing was deleted. |
-| `CONFIRMATION_STALE` | The list changed, or the question expired (after 5 minutes). Read the list again, tell the human what it holds now, and ask for their confirmation again before calling `delete_list`. |
+| `CONFIRMATION_STALE` | The list changed after the human confirmed (an expired or replayed answer is not an error: the client asks them again). Read the list again, tell the human what it holds now, and ask for their confirmation again before calling `delete_list`. |
 | `LIST_LOCKED` | The list cannot be opened here. The human handles it in the Shukal app. |
 | `NOT_FOUND` | The list no longer exists or is no longer shared. Check with `list_lists`. |
 | `REVISION_CONFLICT` | The list changed in the meantime. Read it again and start from step 3. |

@@ -58,8 +58,8 @@ is only done through `shukal-delete-list`.
     only their answer removes. Tell the human a confirmation will appear. Never split a removal into single calls to
     avoid that question.
   - If the client cannot show the question (`CONFIRMATION_UNAVAILABLE`), tell the human to remove the items in the
-    Shukal app. `DECLINED` means nothing was removed. `CONFIRMATION_STALE` means the list changed or the question
-    expired: call `remove_items` again so the human is asked about the list as it is now.
+    Shukal app. `DECLINED` means nothing was removed. `CONFIRMATION_STALE` means the list changed after the human
+    confirmed (an expired or replayed answer just asks them again): call `remove_items` again so the human is asked about the list as it is now.
 - **Rename**: `rename_list` with the new name (3 to 100 characters).
 - **Lists changed by someone else.** A list can be edited at the same time in the Shukal app, by the human or by the
   other people it is shared with. Item changes (add, quantity, remove) are re-read and retried once by the server

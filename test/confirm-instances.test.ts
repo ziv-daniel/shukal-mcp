@@ -35,11 +35,11 @@ describe('confirmation across server processes', () => {
     expect(b.calls.filter(c => c.method === 'DELETE')).toHaveLength(1);
   });
 
-  it('a confirmation minted for one user is stale for another', async () => {
+  it('a confirmation minted for one user is re-asked, never acted on, for another', async () => {
     const a = await instance();
     const first = await a.send({});
     const other = await a.send({ ...accept, requestState: first.requestState }, `spat_${'U'.repeat(43)}`);
-    expect(JSON.stringify(other)).toContain('CONFIRMATION_STALE');
+    expect(other.resultType).toBe('input_required');
     expect(a.calls.filter(c => c.method === 'DELETE')).toHaveLength(0);
   });
 });
