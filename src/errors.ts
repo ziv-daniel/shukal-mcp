@@ -49,6 +49,10 @@ const GUIDANCE: Record<string, string> = {
   INACTIVE_PRODUCT: 'That product is no longer sold. Search for another one with search_products.',
   UNSUPPORTED_AREA: 'The user\'s saved area is outside Shukal\'s coverage.',
   STORE_NOT_IN_AREA: 'That store is not in the user\'s area. Use a storeId from the latest compare_prices result.',
+  INVALID_BROWSE_CURSOR: 'Use the nextCursor browse_department returned, unchanged, or start again without a cursor.',
+  NOTHING_TO_FINISH: 'No item is marked as bought, removed or missing, so there is no trip to finish.',
+  UNKNOWN_UNIFIED_CONCEPT: 'That all-brands item no longer exists. Search again with search_all_brands.',
+  TOO_MANY_UNIFIED_LINES: 'The list already holds the maximum number of all-brands items. Add a specific product with search_products instead.',
   UNKNOWN_PRODUCT: 'That product is not in the Shukal catalogue. Search again with search_products.',
 };
 

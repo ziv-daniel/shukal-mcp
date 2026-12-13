@@ -1,7 +1,7 @@
 ---
 name: shukal-compare-prices
 description: Use when the human wants to know where a Shukal list is cheapest or what it costs at nearby supermarkets. Every comparison uses one of the human's limited comparisons, so this skill requires a quota check and an explicit yes before each one.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Price comparison with a quota warning and explicit approval
@@ -22,6 +22,10 @@ needs no list, uses no comparison and needs no yes; up to 60 checks an hour. Sho
 of one unit (one kilogram for a product sold by weight). Keep `notInCurrentPriceList` apart: the product is not in those
 stores' current price list, so say "מחיר אחרון" and never call one of them the cheapest. `cheapestPerDay` is the
 area's cheapest price per day, oldest first and today last. At `PRICE_CHECK_LIMIT`, say when the next check is possible.
+
+`get_list_recommendation` gives the store Shukal last recommended for the household's main list. It uses no comparison and
+is often empty (the human turns it on in the app, and any change to the list clears it). It is an earlier result: for
+current totals offer a comparison.
 Do not check every item of a list one by one in place of a comparison. If several products match, ask which one.
 
 ## Preconditions
@@ -33,7 +37,7 @@ Do not check every item of a list one by one in place of a comparison. If severa
    it with `list_lists`; read it with `get_list` if you are not sure what is on it.
 3. The list shows `canCompare: true`. If it is `false` (a locked list, or one this account may not compare), explain
    that it cannot be compared here.
-4. The human has saved an area in Shukal settings (a list in online mode does not need one). It cannot be set through these tools. Without it the
+4. The human has saved an area in Shukal settings (a list in online mode does not need one). `get_shopping_settings` shows its city and radius. It cannot be set through these tools. Without it the
    comparison answers `AREA_REQUIRED`.
 5. The human's email address is verified in Shukal.
 

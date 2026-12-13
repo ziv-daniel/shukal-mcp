@@ -1,7 +1,7 @@
 ---
 name: shukal-gather-and-search
 description: Use at the start of any Shukal (שוק-קל) grocery task, and whenever the human names products to find or add. Covers what to ask the human, how to search the Shukal catalogue, how to read the results, and the limits to respect.
-version: 1.0.1
+version: 1.1.0
 ---
 
 # Gathering information and searching the Shukal catalogue
@@ -42,6 +42,10 @@ other Shukal skills: `shukal-build-and-update-lists`, `shukal-compare-prices` an
 2. **Search with short terms in the human's words.** Call `search_products` with one product per call, short and in
    Hebrew when the human wrote Hebrew ("קוטג'", "חלב 3%", "לחם אחיד"). Refine with a brand or pack size only when the
    first results are too broad. A barcode the human gives can be searched as text with `search_products`.
+   - To see what a department holds, use `browse_department` (one page at a time; pass `nextCursor` back for more).
+   - For "what I usually buy", use `list_recent_items`.
+   - When the human says the brand does not matter, use `search_all_brands`: each store then prices whichever brand fits.
+     Never choose this for them.
 3. **Choose or ask.**
    - One clear match (same product, brand and pack the human named): use it.
    - Several plausible matches: show at most five, each with name, brand and pack, and ask which one. Never guess.
@@ -50,7 +54,7 @@ other Shukal skills: `shukal-build-and-update-lists`, `shukal-compare-prices` an
    - A result with `active: false` has no `productRef` and cannot be added; say it is not sold now and offer the active
      alternatives from the same search.
 4. **Keep the reference.** Each active product comes with a `productRef`. That reference is the only way to add the
-   product to a list (`add_items`). Keep it with the product the human chose; never type or build a reference or a
+   product to a list (`add_items`); an all-brands item has a `conceptRef` instead, for `add_all_brands_item`. Keep it with the product the human chose; never type or build a reference or a
    product id yourself.
 5. **Hand over.** With the products chosen, continue with `shukal-build-and-update-lists` (adding to a list) or
    `shukal-compare-prices` (pricing a list).
@@ -79,7 +83,8 @@ other Shukal skills: `shukal-build-and-update-lists`, `shukal-compare-prices` an
 - A list marked `locked: true` cannot be opened or compared. Its `itemCount` is shown as 0 whatever it holds, so do not
   report it as empty.
 - A price comparison needs a verified email, a saved area set in Shukal, a list with at least one item
-  still to buy, and `canCompare: true`. The area cannot be set through these tools; the human sets it in Shukal settings.
+  still to buy, and `canCompare: true`. `get_shopping_settings` shows the area's city, the
+  chosen chains and the marked clubs; none of them can be set through these tools, the human sets them in Shukal.
 - Not available to an assistant: sharing and invitations, account details, password or email changes, subscriptions
   and payment, account deletion and data export. Point the human to the Shukal website for those.
 - Shukal has no online or web price search, and no tool here searches online shops. Do not promise it. If you have
@@ -100,7 +105,7 @@ other Shukal skills: `shukal-build-and-update-lists`, `shukal-compare-prices` an
 | Ask at most three targeted questions in one message | Ask one question at a time over many turns |
 | Search one product per call, in the human's words | Search a whole sentence or a list of products at once |
 | Show at most five candidates and let the human choose | Pick between similar products yourself |
-| Use only `productRef` values returned by `search_products` or `find_substitutes` | Invent, edit or guess a product id or reference |
+| Use only `productRef` and `conceptRef` values a tool returned | Invent, edit or guess a product id or reference |
 | Keep Hebrew names exactly as returned | Translate product names |
 | Point to the Shukal website for sharing and account changes | Claim those can be done here |
 

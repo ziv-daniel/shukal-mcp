@@ -45,6 +45,16 @@ export class RefSigner {
     return payload?.startsWith('p|') ? payload.slice(2) : null;
   }
 
+  /** A reference to an all-brands concept, for add_all_brands_item. */
+  concept(conceptId: string): string {
+    return this.sign(`u|${conceptId}`);
+  }
+
+  conceptId(ref: string): string | null {
+    const payload = this.open(ref);
+    return payload?.startsWith('u|') ? payload.slice(2) : null;
+  }
+
   /**
    * The signed requestState of one confirmation round (personConfirms): the action (bound to its list, the list's
    * revision and the items) and the time it expires.
