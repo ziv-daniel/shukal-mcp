@@ -81,18 +81,28 @@ delete the account.
 | Tool | What it does | Token | Confirmation |
 | --- | --- | --- | --- |
 | `search_products` | Catalogue search (Hebrew, brand, barcode). Returns a `productRef` per active product. | optional | |
+| `browse_department` | One page of a department's products, with a `productRef` each and a cursor for the next page. | yes | |
+| `list_recent_items` | Products and all-brands items the user used recently. No prices. | yes | |
+| `search_all_brands` | Search for a kind of product of any brand. Returns a `conceptRef` and its size ranges. | yes | |
+| `get_shopping_settings` | The city and radius of the saved area, the chosen chains and the marked clubs. Never the address. | yes | |
 | `list_lists` | The user's lists with item counts and whether each can be compared. | yes | |
 | `get_list` | One list with its items. | yes | |
 | `create_list` | New empty list (`LIST_LIMIT` when the user owns the maximum). | yes | |
+| `duplicate_list` | Copy a list into a new one, every item back to buy (`LIST_LIMIT` applies). | yes | |
 | `rename_list` | Rename a list. | yes | |
 | `add_items` | Add products by `productRef` only; an existing line's quantity grows; a given note is saved only when the line has none and never replaces one. | yes | |
+| `add_all_brands_item` | Add an item of any brand by `conceptRef`, with a size and a number of packs. | yes | |
 | `set_item_quantity` | Change the quantity of a line. | yes | |
+| `set_item_note` | Replace or clear the note of a line. | yes | |
+| `mark_items` | Mark lines as bought, missing, or back to buy. | yes | |
 | `remove_items` | Remove lines. | yes | The person, in the client, when removing more than one line in a call, or the last line |
-| `find_substitutes` | Products a store sells in place of a list product it lacks (from a comparison). | yes | |
+| `finish_shopping` | End a trip: bought and removed lines leave the list, missing ones stay. | yes | The person, in the client, every time |
+| `find_substitutes` | Products a store sells in place of a list product it lacks (from a comparison), similar ones or by a typed search. | yes | |
 | `choose_substitute` | Save the substitute the user chose (by `substituteRef`). | yes | |
 | `cancel_substitute` | Undo a saved substitute. | yes | |
 | `get_quota` | Comparisons left this hour and today. | yes | |
 | `check_product_price` | The price of one product at the stores of the user's area, cheapest first. Uses no comparison; up to 60 an hour. | yes | |
+| `get_list_recommendation` | The store Shukal last recommended for the main list, if one holds for the list as it is. | yes | |
 | `compare_prices` | Price the list at the stores of the user's area. Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
 | `delete_list` | Permanently delete a list the user owns. | yes | The person, in the client, every time |
 
@@ -101,16 +111,18 @@ Rules the server enforces, not only describes:
 - **Quota.** `compare_prices` refuses to run unless `confirmQuotaUse` is `true` (schema-enforced). The model is told to
   call `get_quota`, tell the user what remains and get an explicit yes first. A comparison is never retried
   automatically.
-- **Deletion and bulk removal are confirmed by the person, not the model.** `delete_list` (after checking that the user
-  owns the list) and `remove_items` of more than one line, or of the last line, return an MCP elicitation (`input_required`, protocol
+- **Deletion, bulk removal and finishing a trip are confirmed by the person, not the model.** `delete_list` (after checking that the user
+  owns the list), `finish_shopping` and `remove_items` of more than one line, or of the last line, return an MCP elicitation (`input_required`, protocol
   2026-07-28) that the client shows to the person. Only an accepted answer, with the server's signed state for that
-  exact list, list revision and set of items, given within 5 minutes, sends Shukal's confirmation header (`X-Kaniti-Confirm-Delete: <list id>`). A declined
+  exact list, list revision and set of items, given within 5 minutes, makes the change (with Shukal's confirmation header, `X-Kaniti-Confirm-Delete: <list id>`, for a deletion or removal). A declined
   answer changes nothing. A client without the `elicitation` capability is refused (`CONFIRMATION_UNAVAILABLE`), and
   the person does it in the Shukal app.
-- **No invented products.** `add_items` and `choose_substitute` accept only references minted by `search_products` and
-  `find_substitutes` (HMAC-signed; see [docs/PROTOCOL-NOTES.md](docs/PROTOCOL-NOTES.md)).
+- **No invented products.** `add_items`, `add_all_brands_item` and `choose_substitute` accept only references minted by this
+  server's search, browse, recent and substitute tools (HMAC-signed; see [docs/PROTOCOL-NOTES.md](docs/PROTOCOL-NOTES.md)).
 - **No silent substitution.** A substitute is saved only by `choose_substitute` with a reference for that exact original
   product; comparison results show which lines a saved substitute priced.
+- **No address.** Shukal's label of a saved address is "street number, city"; `get_shopping_settings` and
+  `check_product_price` return the city only, never the street, the house number or coordinates.
 - **Conflicts.** Item changes are sent as line-level before/after changes; if the list changed elsewhere, the server
   re-reads it and applies the user's change once more, never overwriting other changes blindly.
 
@@ -133,30 +145,33 @@ as resources `skill://<name>/SKILL.md` (`resources/list`, `resources/read`). A c
 
 - **Untrusted text reaches the model.** Product names come from retailers' price files; list names, notes and items on
   a shared list can be written by another account. Any of it can carry instructions aimed at the model. The server
-  marks nothing as trusted, and the two irreversible actions (deleting a list, removing more than one item in a call or the last one)
+  marks nothing as trusted, and the irreversible actions (deleting a list, finishing a trip, removing more than one item in a call or the last one)
   need the person's own answer to an elicitation, never the model's. An answer is bound to the list's revision and
   expires after 5 minutes, so it cannot be replayed.
 - **Keep per-call approval on state-changing tools.** Auto-approve at most the read-only ones (`readOnlyHint: true`):
-  `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`, `check_product_price`. Every other tool changes something:
+  `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`, `check_product_price`,
+  `browse_department`, `list_recent_items`, `search_all_brands`, `get_shopping_settings`, `get_list_recommendation`. Every
+  other tool changes something:
 
   | Tool | What it can change |
   | --- | --- |
-  | `create_list` | Adds a list (counts toward the account's list limit) |
+  | `create_list` / `duplicate_list` | Adds a list (counts toward the account's list limit) |
   | `rename_list` | A list's name |
-  | `add_items` | Adds lines or raises quantities |
-  | `set_item_quantity` | One line's quantity |
+  | `add_items` / `add_all_brands_item` | Adds lines or raises quantities |
+  | `set_item_quantity` / `set_item_note` | One line's quantity or note |
+  | `mark_items` | Whether lines are bought, missing or still to buy |
+  | `finish_shopping` | Takes bought and removed lines off the list (only after the person's elicitation answer) |
   | `remove_items` | Removes lines (more than one per call, or the last one, only after the person's elicitation answer) |
   | `choose_substitute` / `cancel_substitute` | The saved substitute for one product |
   | `compare_prices` | Nothing on a list; uses one comparison from the account's quota |
   | `delete_list` | Deletes a whole list (only after the person's elicitation answer) |
 
 - Tool annotations are set honestly: reads are `readOnlyHint: true`; `rename_list`, `set_item_quantity`,
-  `remove_items` and `delete_list` are `destructiveHint: true`.
+  `set_item_note`, `mark_items`, `remove_items`, `finish_shopping` and `delete_list` are `destructiveHint: true`.
 - **Single-line removals are not confirmed by the server, except of the last line.** Removing one line per call is ordinary editing; a model
   that loops over single removals is bounded only by the client's per-call approval, so keep it on `remove_items`.
 - **The token can do more than these tools.** A Shukal token is not limited to what this server exposes: a client that
-  calls the Shukal API directly with it can, for example, mark list lines as done and finish a shopping trip without
-  any confirmation. This server has no tool for those.
+  calls the Shukal API directly with it can, for example, finish a shopping trip without any confirmation.
 - A Shukal token has no read-only scope today: whoever holds it can use every tool above and those API routes. A
   read-only scope is a planned follow-up.
 

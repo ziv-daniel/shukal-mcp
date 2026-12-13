@@ -144,6 +144,7 @@ export const productSchema = z.object({
   active: z.boolean(),
   gtin: z.string().optional(),
 });
+export type ShukalProduct = z.infer<typeof productSchema>;
 export const productsSchema = z.object({ products: z.array(productSchema) });
 
 const tripState = z.enum(['none', 'removed', 'missing']);
@@ -264,3 +265,53 @@ export const substitutePickedSchema = z.object({
 });
 export const substituteCancelledSchema = z.object({ cancelled: z.boolean() });
 export const deletedSchema = z.object({ ok: z.literal(true) });
+
+/** GET /v1/catalogue/browse: one page of a department; `nextCursor` is null on the last page. */
+export const browseSchema = productsSchema.extend({ nextCursor: z.string().nullable() });
+
+const sizePreset = z.enum(['small', 'regular', 'large']);
+export type SizePreset = z.infer<typeof sizePreset>;
+/** An all-brands concept: one kind of product, any brand, in a size range. */
+export const conceptSchema = z.object({
+  conceptId: z.string().min(1),
+  label: z.string(),
+  unit: z.enum(['g', 'ml', 'unit']),
+  department: z.string().optional(),
+  presets: z.array(z.object({ id: sizePreset, min: z.number(), max: z.number() })),
+  grades: z.object({ defaultPreferred: z.string(), defaultAccepted: z.array(z.string()) }).optional(),
+});
+export type Concept = z.infer<typeof conceptSchema>;
+export const conceptsSchema = z.object({ concepts: z.array(conceptSchema) });
+export const oneConceptSchema = z.object({ concept: conceptSchema });
+export const recentItemsSchema = productsSchema.extend({ concepts: z.array(conceptSchema).default([]) });
+
+/** GET /v1/settings. The saved point, street and house number are not read: they never enter this server's answers. */
+export const settingsSchema = z.object({
+  area: z
+    .object({ label: z.string(), radiusKm: z.number().optional(), cityIds: z.array(z.string()).optional() })
+    .nullable(),
+  /** Empty means every chain. */
+  chainIds: z.array(z.string()),
+  noChains: z.boolean().default(false),
+  chains: z.array(z.object({ id: z.string(), name: z.string() })),
+});
+export const clubsSchema = z.object({
+  clubIds: z.array(z.string()),
+  clubs: z.array(z.object({ id: z.string(), chainName: z.string() })),
+});
+
+/** GET /v1/lists/:id/recommendation: the scheduled store recommendation, null when none holds for the list as it is. */
+export const recommendationSchema = z.object({
+  recommendation: z
+    .object({
+      store: z.object({
+        chainName: z.string(),
+        address: z.string(),
+        city: z.string(),
+        distanceKm: z.number().nullable(),
+        totalAgorot: z.number().int(),
+      }),
+      savingAgorot: z.number().int().nullable(),
+    })
+    .nullable(),
+});

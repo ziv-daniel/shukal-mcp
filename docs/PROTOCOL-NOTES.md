@@ -54,14 +54,14 @@ Sources:
 | Streamable HTTP, "Backward Compatibility" | GET/DELETE → 405; ignore `Mcp-Session-Id`; never mint one | SDK; tested. |
 | Streamable HTTP, "Security & Endpoint" | validate `Origin` (403 when present and invalid); bind localhost when local | `ALLOWED_ORIGINS` allowlist (empty by default: any request carrying `Origin` is refused, since MCP clients are not browsers); default bind `127.0.0.1`; `Host` allowlist (`ALLOWED_HOSTS`, localhost names by default on loopback). |
 | Streamable HTTP, `x-mcp-header` | optional for servers | Not used: no tool parameter needs routing. |
-| Multi Round-Trip Requests | replaces elicitation/sampling pushes | Used for the two irreversible actions: `delete_list` and a bulk `remove_items` return `input_required` with one form elicitation and an HMAC-signed `requestState` bound to the list and items; only an accepted answer with that state acts. Clients without the `elicitation` capability are refused. The same signing protects product references (below). |
+| Multi Round-Trip Requests | replaces elicitation/sampling pushes | Used for the irreversible actions: `delete_list`, `finish_shopping` and a bulk `remove_items` return `input_required` with one form elicitation and an HMAC-signed `requestState` bound to the list and items; only an accepted answer with that state acts. Clients without the `elicitation` capability are refused. The same signing protects product references (below). |
 | Prompts and Resources | optional server features | The usage skills: one prompt and one `skill://<name>/SKILL.md` text resource each, read from `skills/` at start-up and served without a token (tested). The SDK advertises `listChanged`, but the set is fixed for a process and no such notification is sent. |
 | Versioning, "Backward Compatibility with Initialization-Based Versions" | a server MAY also serve legacy clients | The SDK's default stateless legacy fallback is kept, so 2025-era clients also work, each request on a fresh instance. Tested with an unpinned client. |
 
 ### Cross-call state without sessions
 
 The tickets require that the model only adds products it found. With no session there is nowhere to remember search
-results, so `search_products` and `find_substitutes` return a `productRef` / `substituteRef`: the product id plus an
+results, so the search, browse, recent and substitute tools return a `productRef` / `conceptRef` / `substituteRef`: the id plus an
 HMAC-SHA-256 tag made with `PRODUCT_REF_SECRET`. `add_items` and `choose_substitute` accept only such references.
 This follows the "Statelessness" rule ("State that needs to span multiple requests ... MUST be referenced by an
 explicit identifier the client passes on each request") and the MRTR guidance that client-carried state "MUST" be
