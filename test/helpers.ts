@@ -212,6 +212,21 @@ export function strictList(initial: ReturnType<typeof storedLine>[]) {
   return { state, routes: { [`GET /v1/lists/${LIST_ID}`]: get, [`PATCH /v1/lists/${LIST_ID}`]: patch } };
 }
 
+/** One product's price check as Shukal returns it. `lastPriceStores` is left out when no store has one. */
+const place = (storeId: string) => ({ storeId, chainName: 'רשת', address: 'הרצל 1', city: 'אשקלון', distanceKm: 1.2 });
+export const priceCheck = (extra: Record<string, unknown> = {}) => ({
+  product: { ...product('gtin:1', 'חלב 3%'), department: 'dairy' },
+  inactive: false,
+  area: { label: 'אשקלון', radiusKm: 10 },
+  stores: [
+    { ...place('a'), latitude: 31.6, longitude: 34.5, priceAgorot: 620 },
+    { ...place('b'), latitude: null, longitude: null, priceAgorot: 710 },
+  ],
+  history: { days: 3, series: [6.5, 6.5, 6.2] },
+  ...extra,
+});
+export const lastPriceStore = { ...place('c'), lastPriceAgorot: 590 };
+
 /** List names one character too short and just long enough for Shukal. */
 export const SHORT_NAME = 'אב';
 export const NOTES = { first: 'פרוס', second: 'בלי מלח' };

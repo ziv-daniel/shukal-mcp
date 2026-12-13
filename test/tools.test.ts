@@ -7,6 +7,8 @@ import {
   line,
   list,
   LIST_ID,
+  lastPriceStore,
+  priceCheck,
   product,
   rawPost,
   startServer,
@@ -338,6 +340,47 @@ describe('comparison', () => {
     const result = await call(client, 'compare_prices', { listId: LIST_ID, confirmQuotaUse: true });
     expect(result.isError).toBe(true);
     expect(calls.filter(c => c.path === '/v1/comparisons')).toHaveLength(1);
+  });
+});
+
+describe('check_product_price', () => {
+  // The id travels as one encoded path part.
+  const path = 'GET /v1/products/gtin%3A1/prices';
+
+  it('prices one product without a list or a comparison, cheapest first, in shekels', async () => {
+    const { client, calls } = await setup({ [path]: () => ({ body: priceCheck({ lastPriceStores: [lastPriceStore] }) }) });
+    const result = await call(client, 'check_product_price', { productId: 'gtin:1', maxStores: 1 });
+    const data = result.structuredContent as any;
+    expect(data).toMatchObject({ productId: 'gtin:1', inactive: false, storeCount: 2 });
+    expect(data.stores).toEqual([expect.objectContaining({ storeId: 'a', price: '₪6.20' })]);
+    expect(data.cheapestPerDay).toEqual(['₪6.50', '₪6.50', '₪6.20']);
+    // A last price is never among the stores that price the product now.
+    expect(data.notInCurrentPriceList).toEqual([expect.objectContaining({ storeId: 'c', lastPrice: '₪5.90' })]);
+    expect(calls.map(c => `${c.method} ${c.path}`)).toEqual([path]);
+  });
+
+  it('answers when no store prices the product', async () => {
+    const empty = priceCheck({ inactive: true, stores: [], history: { days: 0, series: [] } });
+    const { client } = await setup({ [path]: () => ({ body: empty }) });
+    const result = await call(client, 'check_product_price', { productId: 'gtin:1' });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ inactive: true, stores: [], notInCurrentPriceList: [] });
+  });
+
+  it('keeps an id inside its own path part', async () => {
+    const { client, calls } = await setup({});
+    await call(client, 'check_product_price', { productId: '../lists?x=1#' });
+    expect(calls[0].path).toBe('/v1/products/..%2Flists%3Fx%3D1%23/prices');
+  });
+
+  it('says when the next check is possible at the hourly limit, and does not retry', async () => {
+    const retryAt = '2026-12-13T18:00:00.000Z';
+    const limited = { error: { code: 'PRICE_CHECK_LIMIT', message: 'x', details: { retryAt } } };
+    const { client, calls } = await setup({ [path]: () => ({ status: 429, body: limited }) });
+    const result = await call(client, 'check_product_price', { productId: 'gtin:1' });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain(retryAt);
+    expect(calls).toHaveLength(1);
   });
 });
 
