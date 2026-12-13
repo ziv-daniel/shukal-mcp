@@ -92,6 +92,7 @@ delete the account.
 | `choose_substitute` | Save the substitute the user chose (by `substituteRef`). | yes | |
 | `cancel_substitute` | Undo a saved substitute. | yes | |
 | `get_quota` | Comparisons left this hour and today. | yes | |
+| `check_product_price` | The price of one product at the stores of the user's area, cheapest first. Uses no comparison; up to 60 an hour. | yes | |
 | `compare_prices` | Price the list at the stores of the user's area. Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
 | `delete_list` | Permanently delete a list the user owns. | yes | The person, in the client, every time |
 
@@ -136,7 +137,7 @@ as resources `skill://<name>/SKILL.md` (`resources/list`, `resources/read`). A c
   need the person's own answer to an elicitation, never the model's. An answer is bound to the list's revision and
   expires after 5 minutes, so it cannot be replayed.
 - **Keep per-call approval on state-changing tools.** Auto-approve at most the read-only ones (`readOnlyHint: true`):
-  `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`. Every other tool changes something:
+  `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`, `check_product_price`. Every other tool changes something:
 
   | Tool | What it can change |
   | --- | --- |

@@ -99,7 +99,8 @@ describe('tool annotations', () => {
     expect(hints.delete_list).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(hints.remove_items).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(hints.compare_prices).toMatchObject({ readOnlyHint: false, destructiveHint: false });
-    expect(Object.keys(hints)).toHaveLength(14);
+    expect(hints.check_product_price).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(Object.keys(hints)).toHaveLength(15);
   });
 });
 

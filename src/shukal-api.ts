@@ -225,6 +225,25 @@ export const comparisonSchema = z.object({
   noChains: z.boolean().optional(),
 });
 
+const priceCheckPlaceSchema = z.object({
+  storeId: z.string(),
+  chainName: z.string(),
+  address: z.string(),
+  city: z.string(),
+  distanceKm: z.number(),
+});
+export type PriceCheckPlace = z.infer<typeof priceCheckPlaceSchema>;
+/** GET /v1/products/:productId/prices: one product at the stores of the user's saved area, cheapest first. */
+export const priceCheckSchema = z.object({
+  product: productSchema,
+  inactive: z.boolean(),
+  area: z.object({ label: z.string(), radiusKm: z.number().optional() }),
+  stores: z.array(priceCheckPlaceSchema.extend({ priceAgorot: z.number().int() })),
+  /** The area's cheapest price per day in shekels, oldest first, today last. */
+  history: z.object({ days: z.number().int(), series: z.array(z.number()) }),
+  lastPriceStores: z.array(priceCheckPlaceSchema.extend({ lastPriceAgorot: z.number().int() })).default([]),
+});
+
 export const storeAlternativesSchema = z.object({
   alternatives: z.array(
     z.object({
