@@ -67,9 +67,9 @@ export class ShukalApi {
   }
 
   /** One GET, no retry, body discarded: the answer's status, or null when Shukal could not be reached. */
-  async status(path: string): Promise<number | null> {
+  async status(path: string, timeoutMs?: number): Promise<number | null> {
     try {
-      const response = await this.fetchOnce('GET', path, {});
+      const response = await this.fetchOnce('GET', path, { timeoutMs });
       await response.body?.cancel();
       return response.status;
     } catch {

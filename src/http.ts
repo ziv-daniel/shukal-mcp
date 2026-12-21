@@ -17,6 +17,8 @@ const PRM_PATH = '/.well-known/oauth-protected-resource';
  */
 const BEARER = /^Bearer ((?:spat|soat)_[A-Za-z0-9_-]{20,200})$/u;
 const OAUTH_SCOPES = ['shukal:read', 'shukal:write'];
+/** The OAuth token pre-check waits at most this long, then serves the request (Shukal still verifies every call). */
+const PRECHECK_TIMEOUT_MS = 3_000;
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 
 function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -77,7 +79,11 @@ function clientOf(req: IncomingMessage, config: Config): { address: string; forw
 }
 
 /** What goes to the Shukal API with a token call: the secret and the caller's address, or nothing. */
-function forwardHeaders(config: Config, token: string | undefined, forwarded: string | undefined): Record<string, string> {
+function forwardHeaders(
+  config: Config,
+  token: string | undefined,
+  forwarded: string | undefined,
+): Record<string, string> {
   if (!config.forwardSecret || !token || !forwarded) return {};
   return { [FORWARD_SECRET_HEADER]: config.forwardSecret, [CLIENT_IP_HEADER]: forwarded };
 }
@@ -102,7 +108,10 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
   const handler = createMcpHandler(
     ({ authInfo }) =>
       createShukalServer({
-        api: apiFor(authInfo?.token || undefined, (authInfo?.extra?.forward as Record<string, string> | undefined) ?? {}),
+        api: apiFor(
+          authInfo?.token || undefined,
+          (authInfo?.extra?.forward as Record<string, string> | undefined) ?? {},
+        ),
         refs,
         confirmRefs: RefSigner.forToken(authInfo?.token ?? ''),
         compareTimeoutMs: config.compareTimeoutMs,
@@ -168,14 +177,19 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
     const forward = forwardHeaders(config, token, client.forwarded);
     // An expired OAuth token is caught here, so the client refreshes it instead of every tool failing. The answer's
     // body is discarded; any status but 401 (or no answer) serves the request, and the tools report the rest.
-    if (config.authorizationServer && token?.startsWith('soat_') && (await apiFor(token, forward).status('/v1/entitlements')) === 401)
-      return challenge(res, config, req, 'invalid_token');
+    // ponytail: one upstream call per soat_ request; cache a positive answer per token hash if latency matters.
+    const oauth = token?.startsWith('soat_') ?? false;
+    if (config.authorizationServer && oauth) {
+      const timeoutMs = Math.min(PRECHECK_TIMEOUT_MS, config.timeoutMs);
+      const status = await apiFor(token, forward).status('/v1/entitlements', timeoutMs);
+      if (status === 401) return challenge(res, config, req, 'invalid_token');
+    }
     const name = mcpName(req);
     if (!token && req.headers['mcp-method'] === 'tools/call' && name !== undefined && !PUBLIC_TOOLS.has(name))
       return challenge(res, config, req);
 
     // Pass-through only: the token is never verified, stored or logged here. Shukal verifies it on every API call.
-    const auth: AuthInfo = { token: token ?? '', clientId: 'shukal-pat', scopes: [], extra: { forward } };
+    const auth: AuthInfo = { token: token ?? '', clientId: oauth ? 'shukal-oauth' : 'shukal-pat', scopes: [], extra: { forward } };
     (req as IncomingMessage & { auth?: AuthInfo }).auth = auth;
     await serveMcp(req, res);
   }

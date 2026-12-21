@@ -81,7 +81,8 @@ Set `AUTHORIZATION_SERVER_URL` only once Shukal's consent screen is live. Then:
   the token; any other answer serves the request. Personal access tokens (`spat_`) are never pre-checked.
 
 A tool that needs a scope the user did not grant answers `INSUFFICIENT_SCOPE`; the model is told to ask the user to
-reconnect with "add and edit" allowed. Unset, nothing above happens and a client that tries OAuth discovery finds no
+reconnect with "add and edit" allowed. With OAuth on, `get_usage_guide` and every other request need sign-in
+first; the pre-check waits at most 3 s and then serves the request. Unset, nothing above happens and a client that tries OAuth discovery finds no
 authorization server, so configure the header instead.
 
 ## Create a personal access token in Shukal

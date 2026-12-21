@@ -34,7 +34,7 @@ const authorizationServer = z
   .transform(url => url.origin)
   .optional();
 
-const perMinute =(fallback: number) => z.coerce.number().int().min(1).default(fallback);
+const perMinute = (fallback: number) => z.coerce.number().int().min(1).default(fallback);
 
 const list = z
   .string()

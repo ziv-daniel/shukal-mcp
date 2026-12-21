@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
+import { ShukalApi } from '../src/shukal-api.js';
 import { rawPost, startServer, TOKEN, type Route } from './helpers.js';
 
 /** A syntactically valid, fake OAuth access token (never a real one). */
@@ -144,4 +145,13 @@ describe('OAuth access tokens (soat_)', () => {
     const { url } = await serve({});
     expect((await rawPost(url, 'tools/list', {}, bearer('soat_short'))).status).toBe(401);
   });
+});
+
+it('the pre-check gives up after its own timeout and reports no status', async () => {
+  const hang = (_input: string | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+  const api = new ShukalApi({ baseUrl: new URL('https://api.shukal.test'), timeoutMs: 60_000, userAgent: 't', fetch: hang });
+  const started = Date.now();
+  expect(await api.status('/v1/entitlements', 50)).toBeNull();
+  expect(Date.now() - started).toBeLessThan(2_000);
 });
