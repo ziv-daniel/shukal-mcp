@@ -27,6 +27,9 @@ const GUIDANCE: Record<string, string> = {
   UNTRUSTED_CLIENT:
     'Shukal could not place this connection. Through the hosted server every tool, search included, needs the ' +
     'user\'s access token in the connection settings. Do not retry.',
+  INSUFFICIENT_SCOPE:
+    'The user did not grant this connection permission for this action (it was connected with read access only). ' +
+    'Tell the user they can reconnect Shukal in their AI assistant and allow "add and edit" this time. Do not retry.',
   EMAIL_VERIFICATION_REQUIRED: 'The user must verify their email address in Shukal first.',
   PAT_NOT_ALLOWED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
   ORIGIN_DENIED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
@@ -57,7 +60,7 @@ const GUIDANCE: Record<string, string> = {
 };
 
 /** Anything shaped like a Shukal token is cut out of an error, even if an upstream message ever echoed one. */
-const redact = (value: string) => value.replace(/spat_[A-Za-z0-9_-]+/gu, 'spat_[redacted]');
+const redact = (value: string) => value.replace(/(spat|soat)_[A-Za-z0-9_-]+/gu, '$1_[redacted]');
 const text = (value: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: redact(value) }] });
 
 /** Details without bulky or private fields (a list copy) so the result stays small. */

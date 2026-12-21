@@ -469,6 +469,25 @@ describe('errors', () => {
     expect(JSON.stringify(result)).not.toContain(TOKEN);
   });
 
+  it('maps INSUFFICIENT_SCOPE to guidance about the permission the user did not grant', async () => {
+    const { client } = await setup({
+      'POST /v1/lists': () => ({ status: 403, body: { error: { code: 'INSUFFICIENT_SCOPE', message: 'x' } } }),
+    });
+    const result = await call(client, 'create_list', { name: 'קניות לשבת' });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('INSUFFICIENT_SCOPE');
+    expect(textOf(result)).toMatch(/did not grant/u);
+    expect(textOf(result)).toMatch(/add and edit/u);
+  });
+
+  it('never echoes an OAuth access token from an error', async () => {
+    const oauth = `soat_${'O'.repeat(43)}`;
+    const { client } = await setup({
+      'GET /v1/lists': () => ({ status: 401, body: { error: { code: 'INVALID_TOKEN', message: `bad ${oauth}` } } }),
+    });
+    expect(JSON.stringify(await call(client, 'list_lists'))).not.toContain(oauth);
+  });
+
   it('reports a malformed API response instead of passing it on', async () => {
     const { client } = await setup({ 'GET /v1/lists': () => ({ body: { lists: [{ id: 5 }] } }) });
     const result = await call(client, 'list_lists');
