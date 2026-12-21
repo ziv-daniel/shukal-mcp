@@ -32,6 +32,42 @@ describe('skills over MCP, without a token', () => {
   it('calls no Shukal API to serve them', () => expect(server.api.calls).toEqual([]));
 });
 
+describe('get_usage_guide, without a token', () => {
+  it('is read-only, idempotent and closed-world', async () => {
+    const { tools } = await client.listTools();
+    expect(tools.find(tool => tool.name === 'get_usage_guide')?.annotations).toMatchObject({
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+  });
+
+  it('lists every skill with its description, version and skill:// uri', async () => {
+    const result = await client.callTool({ name: 'get_usage_guide', arguments: {} });
+    expect(result.isError).toBeFalsy();
+    const expected = SKILL_NAMES.map(name => {
+      const { description, version } = parseSkill(file(name));
+      return { name, description, version, uri: skillUri(name) };
+    });
+    expect(result.structuredContent).toEqual({ skills: expected });
+  });
+
+  it.each(SKILL_NAMES)('returns the full Markdown of %s', async name => {
+    const result = await client.callTool({ name: 'get_usage_guide', arguments: { name } });
+    expect(result.content).toEqual([{ type: 'text', text: parseSkill(file(name)).body }]);
+  });
+
+  it('refuses a name that is not a skill', async () => {
+    const result = await client.callTool({ name: 'get_usage_guide', arguments: { name: 'no-such-skill' } });
+    expect(result.isError).toBe(true);
+  });
+
+  it('is named in the server instructions', () => expect(client.getInstructions()).toContain('get_usage_guide'));
+
+  it('calls no Shukal API', () => expect(server.api.calls).toEqual([]));
+});
+
 describe.each(SKILL_NAMES)('%s', name => {
   it('has valid front matter, named like its folder', () => expect(parseSkill(file(name)).name).toBe(name));
 

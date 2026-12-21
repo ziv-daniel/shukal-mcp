@@ -45,8 +45,10 @@ claude mcp add --transport http shukal https://shukal.co.il/mcp --header "Author
 ```
 
 Keep the token in an environment variable or the client's secret store, never in a file under version control, and
-never paste it into a chat. Without a token only `search_products` works (guest catalogue search), and only on a
-server you run yourself: the hosted server needs the token for every tool.
+never paste it into a chat. Without a token only `search_products` (guest catalogue search, and only on a server you
+run yourself: the hosted server needs the token for every Shukal call) and `get_usage_guide` work. When
+`AUTHORIZATION_SERVER_URL` is set, a request without a token gets `401` so the client can sign in with OAuth instead
+(see below).
 
 ## Authentication: token passthrough
 
@@ -60,8 +62,27 @@ tokens issued for itself and must not forward a client's token to another resour
 would then trust a token it never meant to accept, and audit trails and limits would blur. It is acceptable here
 because the token is not a third party's: Shukal issues it, Shukal is the only resource it is sent to, the same
 operator runs both, and Shukal still verifies the token, its scope and its limits on every call. This server adds no
-power the token does not already have. No OAuth authorization server is built; a client that tries OAuth discovery
-after a `401` finds the protected resource metadata but no authorization server, so configure the header instead.
+power the token does not already have.
+
+### OAuth sign-in (off by default)
+
+Shukal is also an OAuth 2.1 authorization server for AI assistants (issuer `https://shukal.co.il`). It issues access
+tokens that start with `soat_`, with the scopes `shukal:read` and `shukal:write`. This server accepts them like a
+personal access token and still only passes them through: Shukal verifies each one on every call.
+
+Set `AUTHORIZATION_SERVER_URL` only once Shukal's consent screen is live. Then:
+
+- the protected resource metadata names it in `authorization_servers`, with `scopes_supported`;
+- every request without a token gets `401` with
+  `WWW-Authenticate: Bearer resource_metadata="...", scope="shukal:read shukal:write"`, so the client starts the
+  OAuth flow (the per-address limit still counts it first);
+- before serving a request with a `soat_` token, this server makes one `GET /v1/entitlements` call to Shukal with it.
+  If Shukal answers `401`, the request gets the same challenge with `error="invalid_token"`, so the client refreshes
+  the token; any other answer serves the request. Personal access tokens (`spat_`) are never pre-checked.
+
+A tool that needs a scope the user did not grant answers `INSUFFICIENT_SCOPE`; the model is told to ask the user to
+reconnect with "add and edit" allowed. Unset, nothing above happens and a client that tries OAuth discovery finds no
+authorization server, so configure the header instead.
 
 ## Create a personal access token in Shukal
 
@@ -80,6 +101,7 @@ delete the account.
 
 | Tool | What it does | Token | Confirmation |
 | --- | --- | --- | --- |
+| `get_usage_guide` | The usage skills: without arguments their list (name, description, version, `skill://` uri), with `name` one skill's Markdown. Calls nothing. | no | |
 | `search_products` | Catalogue search (Hebrew, brand, barcode). Returns a `productRef` per active product. | optional | |
 | `browse_department` | One page of a department's products, with a `productRef` each and a cursor for the next page. | yes | |
 | `list_recent_items` | Products and all-brands items the user used recently. No prices. | yes | |
@@ -137,8 +159,10 @@ Four Markdown skills teach an assistant how to use the tools:
 | [`shukal-compare-prices`](skills/shukal-compare-prices/SKILL.md) | Price comparison, with the quota stated and a yes first |
 | [`shukal-delete-list`](skills/shukal-delete-list/SKILL.md) | Deleting one named list |
 
-A client gets them from the server, without a token: as MCP prompts of the same names (`prompts/list`, `prompts/get`) or
-as resources `skill://<name>/SKILL.md` (`resources/list`, `resources/read`). A client that reads skill folders can copy
+A client gets them from the server, without a token, three ways: the `get_usage_guide` tool (for clients that only
+call tools; the server instructions tell the model to call it before building lists or comparing), MCP prompts of the
+same names (`prompts/list`, `prompts/get`), or resources `skill://<name>/SKILL.md` (`resources/list`,
+`resources/read`). A client that reads skill folders can copy
 `skills/` instead. The server reads the same files, so there is one text.
 
 ## Integrators
@@ -150,7 +174,8 @@ as resources `skill://<name>/SKILL.md` (`resources/list`, `resources/read`). A c
   expires after 5 minutes, so it cannot be replayed.
 - **Keep per-call approval on state-changing tools.** Auto-approve at most the read-only ones (`readOnlyHint: true`):
   `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`, `check_product_price`,
-  `browse_department`, `list_recent_items`, `search_all_brands`, `get_shopping_settings`, `get_list_recommendation`. Every
+  `browse_department`, `list_recent_items`, `search_all_brands`, `get_shopping_settings`, `get_list_recommendation`,
+  `get_usage_guide`. Every
   other tool changes something:
 
   | Tool | What it can change |
@@ -216,6 +241,7 @@ Settings (environment variables):
 | `PRODUCT_REF_SECRET` | random per process | Key (32+ characters) that signs product references. Set it when running more than one instance or across restarts. |
 | `SHUKAL_API_TIMEOUT_MS` / `SHUKAL_COMPARE_TIMEOUT_MS` | `15000` / `60000` | Timeouts for Shukal calls. Reads are retried at most twice on network errors, 502 and 504; writes and comparisons never. |
 | `RATE_LIMIT_PER_TOKEN` / `RATE_LIMIT_PER_ADDRESS` | `60` / `120` | MCP requests per minute per access token and per client address; over it: `429` with `Retry-After`. Counted in memory per process; a token is counted under its SHA-256. |
+| `AUTHORIZATION_SERVER_URL` | none (off) | The OAuth authorization server, an origin only, e.g. `https://shukal.co.il` (https; http only for localhost). Set it only when Shukal's consent screen is live; see [OAuth sign-in](#oauth-sign-in-off-by-default). |
 | `SHUKAL_FORWARD_SECRET` | none | A secret (32+ characters) shared with the operator's front proxy and the Shukal API, for this one purpose. A request carrying it in `X-Shukal-Forward-Secret` may name the caller in `X-Shukal-Client-IP` (one valid IP address, otherwise ignored); that address is used for the address limit and, on token calls only, passed on to Shukal with the secret. Without it, address headers are ignored and nothing is forwarded. |
 
 Other limits: request bodies over 256 KiB get `413`; a request must arrive within 30 s (headers within 10 s). On

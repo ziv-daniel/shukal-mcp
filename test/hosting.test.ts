@@ -101,7 +101,8 @@ describe('tool annotations', () => {
     expect(hints.compare_prices).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(hints.check_product_price).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     expect(hints.finish_shopping).toMatchObject({ readOnlyHint: false, destructiveHint: true });
-    expect(Object.keys(hints)).toHaveLength(25);
+    expect(hints.get_usage_guide).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(Object.keys(hints)).toHaveLength(26);
   });
 });
 

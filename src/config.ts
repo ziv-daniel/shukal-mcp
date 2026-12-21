@@ -17,7 +17,24 @@ const apiBaseUrl = z
     { message: 'SHUKAL_API_BASE_URL must use https (http only for localhost or a one-label container name)' },
   );
 
-const perMinute = (fallback: number) => z.coerce.number().int().min(1).default(fallback);
+/** An origin only (no path, query or credentials); https, or http for localhost. */
+const authorizationServer = z
+  .url()
+  .transform(value => new URL(value))
+  .refine(
+    url =>
+      (url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname))) &&
+      url.pathname === '/' &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password,
+    { message: 'AUTHORIZATION_SERVER_URL must be an https origin (http only for localhost)' },
+  )
+  .transform(url => url.origin)
+  .optional();
+
+const perMinute =(fallback: number) => z.coerce.number().int().min(1).default(fallback);
 
 const list = z
   .string()
@@ -52,6 +69,11 @@ const envSchema = z.object({
    * token calls only. Unset: the socket address is used and nothing is forwarded.
    */
   SHUKAL_FORWARD_SECRET: z.string().min(32).optional(),
+  /**
+   * The OAuth authorization server (an origin, e.g. https://shukal.co.il). Unset: no OAuth discovery is offered.
+   * Set: named in the protected resource metadata, and every request without a token gets the 401 challenge.
+   */
+  AUTHORIZATION_SERVER_URL: authorizationServer,
 });
 
 export interface Config {
@@ -67,6 +89,7 @@ export interface Config {
   rateLimitPerToken: number;
   rateLimitPerAddress: number;
   forwardSecret?: string;
+  authorizationServer?: string;
 }
 
 /** An empty variable (as Compose passes `${X:-}`) counts as unset. */
@@ -95,5 +118,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     rateLimitPerToken: e.RATE_LIMIT_PER_TOKEN,
     rateLimitPerAddress: e.RATE_LIMIT_PER_ADDRESS,
     forwardSecret: e.SHUKAL_FORWARD_SECRET,
+    authorizationServer: e.AUTHORIZATION_SERVER_URL,
   };
 }

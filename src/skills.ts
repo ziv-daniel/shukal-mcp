@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import type { McpServer } from '@modelcontextprotocol/server';
+import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 const frontMatter = z.object({
@@ -64,4 +64,20 @@ export function registerSkills(server: McpServer): void {
       uri => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: skill.text }] }),
     );
   }
+}
+
+const skillNames = SKILLS.map(skill => skill.name) as [string, ...string[]];
+export const usageGuideInput = z.object({
+  name: z.enum(skillNames).optional().describe('A skill name from the list. Leave out to list the skills.'),
+});
+
+/** The get_usage_guide tool: the skill list, or one skill's Markdown. The third way the same files are served. */
+export function usageGuide({ name }: z.infer<typeof usageGuideInput>): CallToolResult {
+  const skill = SKILLS.find(item => item.name === name);
+  if (skill) return { content: [{ type: 'text', text: skill.body }] };
+  const skills = SKILLS.map(item => ({ name: item.name, description: item.description, version: item.version, uri: skillUri(item.name) }));
+  return {
+    content: [{ type: 'text', text: `Usage skills. Call get_usage_guide with a name to read one.\n${JSON.stringify({ skills })}` }],
+    structuredContent: { skills },
+  };
 }

@@ -11,8 +11,12 @@ import { createShukalServer, PUBLIC_TOOLS, SERVER_NAME, SERVER_VERSION } from '.
 
 export const MCP_PATH = '/mcp';
 const PRM_PATH = '/.well-known/oauth-protected-resource';
-/** Shukal personal access tokens start with `spat_` (shown in the Shukal account screen). Shape check only. */
-const BEARER = /^Bearer (spat_[A-Za-z0-9_-]{20,200})$/u;
+/**
+ * Shukal personal access tokens start with `spat_` (shown in the Shukal account screen); OAuth access tokens Shukal
+ * issues to AI assistants start with `soat_`. Shape check only.
+ */
+const BEARER = /^Bearer ((?:spat|soat)_[A-Za-z0-9_-]{20,200})$/u;
+const OAUTH_SCOPES = ['shukal:read', 'shukal:write'];
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 
 function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -46,6 +50,7 @@ function mcpName(req: IncomingMessage): string | undefined {
 function challenge(res: ServerResponse, config: Config, req: IncomingMessage, error?: string): void {
   const params = [`resource_metadata="${metadataUrl(config, req)}"`];
   if (error) params.unshift(`error="${error}"`);
+  if (config.authorizationServer) params.push(`scope="${OAUTH_SCOPES.join(' ')}"`);
   json(res, 401, { error: error ?? 'unauthorized' }, { 'www-authenticate': `Bearer ${params.join(', ')}` });
 }
 
@@ -72,7 +77,7 @@ function clientOf(req: IncomingMessage, config: Config): { address: string; forw
 }
 
 /** What goes to the Shukal API with a token call: the secret and the caller's address, or nothing. */
-function forwardHeaders(config: Config, token: string | undefined, forwarded: string | undefined) {
+function forwardHeaders(config: Config, token: string | undefined, forwarded: string | undefined): Record<string, string> {
   if (!config.forwardSecret || !token || !forwarded) return {};
   return { [FORWARD_SECRET_HEADER]: config.forwardSecret, [CLIENT_IP_HEADER]: forwarded };
 }
@@ -85,17 +90,19 @@ export interface AppOptions {
 export function createApp(config: Config, options: AppOptions = {}): Server {
   const refs = new RefSigner(config.refSecret);
   const limiter = new RateLimiter();
+  const apiFor = (token: string | undefined, forward: Record<string, string>) =>
+    new ShukalApi({
+      baseUrl: config.apiBaseUrl,
+      token,
+      timeoutMs: config.timeoutMs,
+      userAgent: `${SERVER_NAME}/${SERVER_VERSION}`,
+      fetch: options.fetch,
+      forwardHeaders: forward,
+    });
   const handler = createMcpHandler(
     ({ authInfo }) =>
       createShukalServer({
-        api: new ShukalApi({
-          baseUrl: config.apiBaseUrl,
-          token: authInfo?.token || undefined,
-          timeoutMs: config.timeoutMs,
-          userAgent: `${SERVER_NAME}/${SERVER_VERSION}`,
-          fetch: options.fetch,
-          forwardHeaders: (authInfo?.extra?.forward as Record<string, string> | undefined) ?? {},
-        }),
+        api: apiFor(authInfo?.token || undefined, (authInfo?.extra?.forward as Record<string, string> | undefined) ?? {}),
         refs,
         confirmRefs: RefSigner.forToken(authInfo?.token ?? ''),
         compareTimeoutMs: config.compareTimeoutMs,
@@ -128,6 +135,9 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
       return json(res, 200, {
         resource: resourceUrl(config, req),
         resource_name: 'Shukal MCP',
+        ...(config.authorizationServer
+          ? { authorization_servers: [config.authorizationServer], scopes_supported: OAUTH_SCOPES }
+          : {}),
         bearer_methods_supported: ['header'],
         resource_documentation: 'https://github.com/ziv-daniel/shukal-mcp#readme',
       });
@@ -153,12 +163,19 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
       );
 
     if (header !== undefined && token === undefined) return challenge(res, config, req, 'invalid_token');
+    // With OAuth on, a request without a token is challenged so the client starts the authorization flow.
+    if (config.authorizationServer && !token) return challenge(res, config, req);
+    const forward = forwardHeaders(config, token, client.forwarded);
+    // An expired OAuth token is caught here, so the client refreshes it instead of every tool failing. The answer's
+    // body is discarded; any status but 401 (or no answer) serves the request, and the tools report the rest.
+    if (config.authorizationServer && token?.startsWith('soat_') && (await apiFor(token, forward).status('/v1/entitlements')) === 401)
+      return challenge(res, config, req, 'invalid_token');
     const name = mcpName(req);
     if (!token && req.headers['mcp-method'] === 'tools/call' && name !== undefined && !PUBLIC_TOOLS.has(name))
       return challenge(res, config, req);
 
     // Pass-through only: the token is never verified, stored or logged here. Shukal verifies it on every API call.
-    const auth: AuthInfo = { token: token ?? '', clientId: 'shukal-pat', scopes: [], extra: { forward: forwardHeaders(config, token, client.forwarded) } };
+    const auth: AuthInfo = { token: token ?? '', clientId: 'shukal-pat', scopes: [], extra: { forward } };
     (req as IncomingMessage & { auth?: AuthInfo }).auth = auth;
     await serveMcp(req, res);
   }
