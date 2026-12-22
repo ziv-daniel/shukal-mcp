@@ -65,6 +65,11 @@ describe('get_usage_guide, without a token', () => {
 
   it('is named in the server instructions', () => expect(client.getInstructions()).toContain('get_usage_guide'));
 
+  it.each(['create_list', 'add_items', 'compare_prices'])('is named once in the description of %s', async name => {
+    const { tools } = await client.listTools();
+    expect(tools.find(tool => tool.name === name)?.description?.match(/get_usage_guide/gu)).toHaveLength(1);
+  });
+
   it('calls no Shukal API', () => expect(server.api.calls).toEqual([]));
 });
 
