@@ -92,10 +92,9 @@ const failed = (error: unknown): CallToolResult =>
       : error,
   );
 
-export function createPublicServer(api: ShukalApi): McpServer {
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
-  const read = async (run: () => Promise<CallToolResult>) => run().catch(failed);
+const read = (run: () => Promise<CallToolResult>) => run().catch(failed);
 
+function registerProductPrices(server: McpServer, api: ShukalApi): void {
   server.registerTool(
     'find_product_prices',
     {
@@ -114,7 +113,9 @@ export function createPublicServer(api: ShukalApi): McpServer {
         });
       }),
   );
+}
 
+function registerCityBasket(server: McpServer, api: ShukalApi): void {
   server.registerTool(
     'get_city_basket_prices',
     {
@@ -131,7 +132,9 @@ export function createPublicServer(api: ShukalApi): McpServer {
         return ok(any ? 'Basket totals, cheapest first.' : 'No branch there has current prices for the whole basket.', found);
       }),
   );
+}
 
+function registerFreshPrices(server: McpServer, api: ShukalApi): void {
   server.registerTool(
     'get_fresh_prices',
     {
@@ -150,7 +153,9 @@ export function createPublicServer(api: ShukalApi): McpServer {
         });
       }),
   );
+}
 
+function registerGuide(server: McpServer): void {
   server.registerTool(
     'get_usage_guide',
     {
@@ -161,5 +166,13 @@ export function createPublicServer(api: ShukalApi): McpServer {
     },
     () => ({ content: [{ type: 'text', text: GUIDE }] }),
   );
+}
+
+export function createPublicServer(api: ShukalApi): McpServer {
+  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
+  registerProductPrices(server, api);
+  registerCityBasket(server, api);
+  registerFreshPrices(server, api);
+  registerGuide(server);
   return server;
 }
