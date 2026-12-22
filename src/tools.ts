@@ -246,7 +246,9 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
     'create_list',
     {
       title: 'Create a list',
-      description: 'Create an empty shopping list. Fails with LIST_LIMIT when the user owns the maximum number.',
+      description:
+        'Create an empty shopping list. Fails with LIST_LIMIT when the user owns the maximum number. ' +
+        'Read get_usage_guide before building a list.',
       inputSchema: z.object({ name: listName }),
     },
     async ({ name }) => {
@@ -276,7 +278,8 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       title: 'Add items to a list',
       description:
         'Add products to a list. Each item needs a productRef a tool returned (search_products, browse_department, list_recent_items, find_substitutes); product ' +
-        'ids typed by hand are refused. A product already on the list has its quantity increased, and a note is saved only when the line has none; an existing note is never replaced, and the result says so.',
+        'ids typed by hand are refused. A product already on the list has its quantity increased, and a note is saved only when the line has none; an existing note is never replaced, and the result says so. ' +
+        'Read get_usage_guide before building a list.',
       inputSchema: z.object({
         listId,
         items: z
@@ -505,7 +508,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       description:
         'Compares the list across the stores of the user\'s saved area. Each call uses one comparison from the ' +
         'user\'s quota. First call get_quota, tell the user how many comparisons remain, and get an explicit yes for ' +
-        'this comparison; only then call with confirmQuotaUse: true.',
+        'this comparison; only then call with confirmQuotaUse: true. Read get_usage_guide before comparing.',
       inputSchema: z.object({
         listId,
         confirmQuotaUse: z
