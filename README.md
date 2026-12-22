@@ -149,6 +149,25 @@ Rules the server enforces, not only describes:
 - **Conflicts.** Item changes are sent as line-level before/after changes; if the list changed elsewhere, the server
   re-reads it and applies the user's change once more, never overwriting other changes blindly.
 
+## Anonymous prices: `/mcp/public` (off by default)
+
+A second endpoint answers price questions without an account. It is a separate server with four read-only tools and
+nothing else: no list, account or write tool, prompt or resource exists there.
+
+| Tool | What it returns |
+| --- | --- |
+| `find_product_prices` | Up to three packaged products matching a name or barcode, each with every chain's lowest and highest branch price. |
+| `get_city_basket_prices` | What one fixed basket of basic groceries costs at the branches of a city, cheapest first. |
+| `get_fresh_prices` | The price per kilogram of a fresh fruit, vegetable, meat, chicken or fish item at each chain. |
+| `get_usage_guide` | How to use the three tools above. Calls nothing. |
+
+- Every price carries its chain and the time it was checked; a price without either is left out.
+- An `Authorization` header is ignored: never read, never answered with a challenge, never passed on. Neither are
+  cookies.
+- It has its own limits, per client address and for all callers together, apart from those of `/mcp`.
+- It needs both `PUBLIC_MCP_ENABLED=true` and `SHUKAL_FORWARD_SECRET`: Shukal answers these calls only with that
+  secret, so a self-hosted server cannot offer it. Otherwise the path answers `404`.
+
 ## Skills
 
 Four Markdown skills teach an assistant how to use the tools:
@@ -242,13 +261,15 @@ Settings (environment variables):
 | `PRODUCT_REF_SECRET` | random per process | Key (32+ characters) that signs product references. Set it when running more than one instance or across restarts. |
 | `SHUKAL_API_TIMEOUT_MS` / `SHUKAL_COMPARE_TIMEOUT_MS` | `15000` / `60000` | Timeouts for Shukal calls. Reads are retried at most twice on network errors, 502 and 504; writes and comparisons never. |
 | `RATE_LIMIT_PER_TOKEN` / `RATE_LIMIT_PER_ADDRESS` | `60` / `120` | MCP requests per minute per access token and per client address; over it: `429` with `Retry-After`. Counted in memory per process; a token is counted under its SHA-256. |
+| `PUBLIC_MCP_ENABLED` | `false` | Serves the [anonymous price endpoint](#anonymous-prices-mcppublic-off-by-default), `/mcp/public`. Also needs `SHUKAL_FORWARD_SECRET`; otherwise the path is a `404`. |
+| `RATE_LIMIT_PUBLIC_PER_ADDRESS` / `RATE_LIMIT_PUBLIC_TOTAL` | `30` / `120` | Requests per minute to `/mcp/public`, per client address and for all addresses together; over either: `429` with `Retry-After`. |
 | `AUTHORIZATION_SERVER_URL` | none (off) | The OAuth authorization server, an origin only, e.g. `https://shukal.co.il` (https; http only for localhost). Set it only when Shukal's consent screen is live; see [OAuth sign-in](#oauth-sign-in-off-by-default). |
-| `SHUKAL_FORWARD_SECRET` | none | A secret (32+ characters) shared with the operator's front proxy and the Shukal API, for this one purpose. A request carrying it in `X-Shukal-Forward-Secret` may name the caller in `X-Shukal-Client-IP` (one valid IP address, otherwise ignored); that address is used for the address limit and, on token calls only, passed on to Shukal with the secret. Without it, address headers are ignored and nothing is forwarded. |
+| `SHUKAL_FORWARD_SECRET` | none | A secret (32+ characters) shared with the operator's front proxy and the Shukal API, for this one purpose. A request carrying it in `X-Shukal-Forward-Secret` may name the caller in `X-Shukal-Client-IP` (one valid IP address, otherwise ignored); that address is used for the address limit and, on token calls only, passed on to Shukal with the secret. An anonymous price call carries the secret alone. Without it, address headers are ignored and nothing is forwarded. |
 
 Other limits: request bodies over 256 KiB get `413`; a request must arrive within 30 s (headers within 10 s). On
 `SIGTERM` the server stops taking connections, lets requests in flight finish for up to 10 s, then exits.
 
-Endpoints: `POST /mcp` (MCP), `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728 metadata), `GET /health`.
+Endpoints: `POST /mcp` (MCP), `POST /mcp/public` (anonymous prices, off by default), `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728 metadata), `GET /health`.
 
 Development: `npm run lint`, `npm run typecheck`, `npm test` (the Shukal API is mocked; no network, no real token).
 

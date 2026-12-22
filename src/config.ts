@@ -64,9 +64,17 @@ const envSchema = z.object({
   RATE_LIMIT_PER_TOKEN: perMinute(60),
   RATE_LIMIT_PER_ADDRESS: perMinute(120),
   /**
+   * The anonymous read-only price endpoint, /mcp/public. Off by default (404), and off without SHUKAL_FORWARD_SECRET,
+   * since Shukal answers its anonymous calls only with that secret. Its limits are its own: per client address, and
+   * for all of them together.
+   */
+  PUBLIC_MCP_ENABLED: z.stringbool().default(false),
+  RATE_LIMIT_PUBLIC_PER_ADDRESS: perMinute(30),
+  RATE_LIMIT_PUBLIC_TOTAL: perMinute(120),
+  /**
    * A secret (32+ characters) shared with the operator's front proxy and the Shukal API, for this purpose only. With
    * it the proxy tells this server the caller's address (`X-Shukal-Client-IP`), and this server tells the API, on
-   * token calls only. Unset: the socket address is used and nothing is forwarded.
+   * token calls only (an anonymous price call carries the secret alone). Unset: the socket address is used and nothing is forwarded.
    */
   SHUKAL_FORWARD_SECRET: z.string().min(32).optional(),
   /**
@@ -88,6 +96,9 @@ export interface Config {
   compareTimeoutMs: number;
   rateLimitPerToken: number;
   rateLimitPerAddress: number;
+  publicMcp: boolean;
+  rateLimitPublicPerAddress: number;
+  rateLimitPublicTotal: number;
   forwardSecret?: string;
   authorizationServer?: string;
 }
@@ -117,6 +128,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     compareTimeoutMs: e.SHUKAL_COMPARE_TIMEOUT_MS,
     rateLimitPerToken: e.RATE_LIMIT_PER_TOKEN,
     rateLimitPerAddress: e.RATE_LIMIT_PER_ADDRESS,
+    publicMcp: e.PUBLIC_MCP_ENABLED && e.SHUKAL_FORWARD_SECRET !== undefined,
+    rateLimitPublicPerAddress: e.RATE_LIMIT_PUBLIC_PER_ADDRESS,
+    rateLimitPublicTotal: e.RATE_LIMIT_PUBLIC_TOTAL,
     forwardSecret: e.SHUKAL_FORWARD_SECRET,
     authorizationServer: e.AUTHORIZATION_SERVER_URL,
   };

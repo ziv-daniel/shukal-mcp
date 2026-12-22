@@ -4,12 +4,16 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { hostHeaderValidation, localhostHostValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, type AuthInfo } from '@modelcontextprotocol/server';
 import type { Config } from './config.js';
+import { createPublicServer } from './public-tools.js';
 import { RateLimiter, tokenKey } from './rate-limit.js';
 import { RefSigner } from './refs.js';
 import { ShukalApi, type FetchLike } from './shukal-api.js';
 import { createShukalServer, PUBLIC_TOOLS, SERVER_NAME, SERVER_VERSION } from './tools.js';
 
 export const MCP_PATH = '/mcp';
+/** Anonymous, read-only prices (public-tools.ts). */
+export const PUBLIC_MCP_PATH = '/mcp/public';
+const MAX_BODY = { maxRequestBodySize: 256 * 1024 };
 const PRM_PATH = '/.well-known/oauth-protected-resource';
 /**
  * Shukal personal access tokens start with `spat_` (shown in the Shukal account screen); OAuth access tokens Shukal
@@ -24,6 +28,11 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers });
   res.end(JSON.stringify(body));
+}
+
+function tooMany(res: ServerResponse, wait: number): void {
+  const error = { code: -32000, message: 'Too many requests' };
+  json(res, 429, { jsonrpc: '2.0', id: null, error }, { 'retry-after': String(wait) });
 }
 
 /** RFC 9728 `resource`: the configured public address, else this request's own address (local use). */
@@ -116,9 +125,15 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
         confirmRefs: RefSigner.forToken(authInfo?.token ?? ''),
         compareTimeoutMs: config.compareTimeoutMs,
       }),
-    { maxRequestBodySize: 256 * 1024 },
+    MAX_BODY,
   );
   const serveMcp = toNodeHandler(handler);
+  const publicLimiter = new RateLimiter();
+  // The secret alone: it opens Shukal's anonymous price routes. No token, and no caller address, ever goes with it.
+  const publicForward: Record<string, string> = config.forwardSecret ? { [FORWARD_SECRET_HEADER]: config.forwardSecret } : {};
+  const servePublicMcp = toNodeHandler(
+    createMcpHandler(() => createPublicServer(apiFor(undefined, publicForward)), MAX_BODY),
+  );
   const checkHost =
     config.allowedHosts.length > 0
       ? hostHeaderValidation(config.allowedHosts)
@@ -150,11 +165,14 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
         bearer_methods_supported: ['header'],
         resource_documentation: 'https://github.com/ziv-daniel/shukal-mcp#readme',
       });
-    if (path !== MCP_PATH) return json(res, 404, { error: 'not_found' });
+    const isPublic = config.publicMcp && path === PUBLIC_MCP_PATH;
+    if (path !== MCP_PATH && !isPublic) return json(res, 404, { error: 'not_found' });
     if (checkHost && !checkHost(req, res)) return;
     const origin = req.headers.origin;
     if (origin !== undefined && !config.allowedOrigins.includes(origin))
       return json(res, 403, { jsonrpc: '2.0', error: { code: -32600, message: 'Origin not allowed' } });
+
+    if (isPublic) return routePublic(req, res);
 
     const header = req.headers.authorization;
     const token = header === undefined ? undefined : BEARER.exec(header)?.[1];
@@ -163,13 +181,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
     if (token) keys.push([tokenKey(token), config.rateLimitPerToken]);
     // Counted before the 401 below, so a client that keeps calling without a token is limited too.
     const wait = limiter.take(keys);
-    if (wait > 0)
-      return json(
-        res,
-        429,
-        { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many requests' } },
-        { 'retry-after': String(wait) },
-      );
+    if (wait > 0) return tooMany(res, wait);
 
     if (header !== undefined && token === undefined) return challenge(res, config, req, 'invalid_token');
     // With OAuth on, a request without a token is challenged so the client starts the authorization flow.
@@ -192,6 +204,16 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
     const auth: AuthInfo = { token: token ?? '', clientId: oauth ? 'shukal-oauth' : 'shukal-pat', scopes: [], extra: { forward } };
     (req as IncomingMessage & { auth?: AuthInfo }).auth = auth;
     await serveMcp(req, res);
+  }
+
+  /** No sign-in here: an Authorization header is neither read nor challenged, and nothing of it is passed on. */
+  async function routePublic(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // The address first, so one caller over its own limit does not use up the total for everyone.
+    const wait =
+      publicLimiter.take([[`a:${clientOf(req, config).address}`, config.rateLimitPublicPerAddress]]) ||
+      publicLimiter.take([['total', config.rateLimitPublicTotal]]);
+    if (wait > 0) return tooMany(res, wait);
+    await servePublicMcp(req, res);
   }
 }
 

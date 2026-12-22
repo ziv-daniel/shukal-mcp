@@ -57,7 +57,7 @@ export const INSTRUCTIONS = [
  * Honest tool annotations (hints for clients deciding what to auto-approve). Nothing here is idempotent-by-design
  * except reads; every tool talks only to the Shukal API (closed world).
  */
-const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+export const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const ADD = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const CHANGE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
 export const ANNOTATIONS: Record<string, typeof READ> = {
