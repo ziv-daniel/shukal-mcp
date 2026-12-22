@@ -56,6 +56,8 @@ const GUIDANCE: Record<string, string> = {
   NOTHING_TO_FINISH: 'No item is marked as bought, removed or missing, so there is no trip to finish.',
   UNKNOWN_UNIFIED_CONCEPT: 'That all-brands item no longer exists. Search again with search_all_brands.',
   TOO_MANY_UNIFIED_LINES: 'The list already holds the maximum number of all-brands items. Add a specific product with search_products instead.',
+  UNKNOWN_CITY: 'Shukal has no basket prices for that city. Offer the user the cities listed in details.known.',
+  UNKNOWN_FRESH_ITEM: 'Not one of the fresh items Shukal follows. Offer the user the items listed in details.known, or use find_product_prices for a packaged product.',
   UNKNOWN_PRODUCT: 'That product is not in the Shukal catalogue. Search again with search_products.',
 };
 
