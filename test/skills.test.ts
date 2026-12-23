@@ -81,6 +81,9 @@ describe.each(SKILL_NAMES)('%s', name => {
     expect(headings).toEqual(expect.arrayContaining(SKILL_SECTIONS));
   });
 
+  it('never sends the human to create a key: a lost connection is reconnected', () =>
+    expect(file(name)).not.toMatch(/חיבור MCP|access key|create a (?:new )?token/u));
+
   it('names only tools the server has (every lower snake_case word is a tool name)', async () => {
     const tools = (await client.listTools()).tools.map(tool => tool.name);
     const named = [...new Set(file(name).match(/\b[a-z]+(?:_[a-z]+)+\b/gu))];

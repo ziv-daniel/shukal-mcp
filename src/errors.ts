@@ -12,27 +12,26 @@ export class ToolRefusal extends Error {
 }
 
 export const AUTH_REQUIRED_MESSAGE =
-  'This tool needs the user\'s Shukal personal access token. The user creates one in Shukal (Account, "חיבור MCP") ' +
-  'and adds it to this MCP connection as the header "Authorization: Bearer <token>". Never ask the user to paste ' +
-  'the token into the chat.';
+  'This tool needs the user\'s sign-in to Shukal. Tell the user to connect Shukal in their AI assistant\'s settings, ' +
+  'sign in and approve. Never ask for a password or a token in the chat.';
 
 /** What the model should do for each Shukal error code. The API's own message (Hebrew, user-facing) is added. */
 const GUIDANCE: Record<string, string> = {
   INVALID_TOKEN:
-    'The access token is invalid, expired (tokens last one year), revoked or replaced, or the account\'s email is not ' +
-    'verified. Tell the user to check that the email is verified, then create a new token in Shukal (Account, "חיבור MCP") and update the connection. Do not retry.',
+    'The connection is no longer valid: it expired or was disconnected, or the account\'s email is not verified. Tell ' +
+    'the user to check that the email is verified, then reconnect Shukal in their AI assistant. Do not retry.',
   ISRAEL_ONLY:
     'Shukal accepts requests only from Israeli networks, and this request did not come from one (an MCP client ' +
     'that runs in a cloud outside Israel is refused too). Do not retry.',
   UNTRUSTED_CLIENT:
     'Shukal could not place this connection. Through the hosted server every tool, search included, needs the ' +
-    'user\'s access token in the connection settings. Do not retry.',
+    'user\'s sign-in. Tell the user to reconnect Shukal in their AI assistant. Do not retry.',
   INSUFFICIENT_SCOPE:
     'The user did not grant this connection permission for this action (it was connected with read access only). ' +
     'Tell the user they can reconnect Shukal in their AI assistant and allow "add and edit" this time. Do not retry.',
   SHARING_NOT_APPROVED:
     'This connection was approved before sharing existed. Tell the user to disconnect and reconnect Shukal in their AI ' +
-    'assistant (or to create a new access key), then ask again. Do not retry.',
+    'assistant, then ask again. Do not retry.',
   EMAIL_VERIFICATION_REQUIRED: 'The user must verify their email address in Shukal first.',
   PAT_NOT_ALLOWED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
   ORIGIN_DENIED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
