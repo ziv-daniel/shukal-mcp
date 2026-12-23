@@ -1,7 +1,7 @@
 ---
 name: shukal-gather-and-search
 description: Use at the start of any Shukal (שוק-קל) grocery task, and whenever the human names products to find or add. Covers what to ask the human, how to search the Shukal catalogue, how to read the results, and the limits to respect.
-version: 1.2.0
+version: 1.3.0
 ---
 
 # Gathering information and searching the Shukal catalogue
@@ -17,10 +17,10 @@ other Shukal skills: `shukal-build-and-update-lists`, `shukal-compare-prices` an
 
 ## Preconditions
 
-- The Shukal MCP connection carries the human's personal access token, set up in the MCP client. On the hosted server
-  every tool, `search_products` included, needs it. If a tool answers `AUTH_REQUIRED` or `INVALID_TOKEN`, tell the
-  human to create a token in Shukal (Account, "חיבור MCP") and add it to the connection settings. Never ask for the
-  token or a password in the chat, and never repeat a token that appears anywhere.
+- The human connected Shukal in their assistant by signing in. On the hosted server every tool, `search_products`
+  included, needs that sign-in. If a tool answers `AUTH_REQUIRED` or `INVALID_TOKEN`, tell the human to reconnect
+  Shukal in the assistant's settings, sign in and approve. Never ask for a token or a password in the chat, and never
+  repeat a token that appears anywhere.
 
 ## Language and style
 
@@ -160,7 +160,7 @@ never set `confirmQuotaUse` just to pass it. An HTTP 429 from the server means w
 
 | Code | What to do |
 | --- | --- |
-| `AUTH_REQUIRED`, `INVALID_TOKEN` | The token is missing, expired (tokens last one year), revoked or replaced, or the account's email is not verified. Tell the human to check that the email is verified, then create a new token in Shukal (Account, "חיבור MCP") and update the connection. Do not retry. |
+| `AUTH_REQUIRED`, `INVALID_TOKEN` | The connection is missing, expired or was disconnected, or the account's email is not verified. Tell the human to check that the email is verified, then reconnect Shukal in the assistant's settings. Do not retry. |
 | `UNTRUSTED_CLIENT`, `ISRAEL_ONLY` | Shukal refused the connection. Explain it and do not retry. |
 | `NOT_FOUND` | The list does not exist or is no longer shared with the human. Check with `list_lists`. |
 | `PAT_NOT_ALLOWED`, `ORIGIN_DENIED` | Not available to assistants; point to the Shukal website. |
