@@ -276,6 +276,9 @@ export const substitutePickedSchema = z.object({
 });
 export const substituteCancelledSchema = z.object({ cancelled: z.boolean() });
 export const deletedSchema = z.object({ ok: z.literal(true) });
+/** POST /v1/lists/:id/sharing: one answer for every address, so it never tells whether an account exists. */
+export const sharedByEmailSchema = z.object({ message: z.string() });
+export const shareLinkSchema = z.object({ url: z.url() });
 
 /** GET /v1/catalogue/browse: one page of a department; `nextCursor` is null on the last page. */
 export const browseSchema = productsSchema.extend({ nextCursor: z.string().nullable() });

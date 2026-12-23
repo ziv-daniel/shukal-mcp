@@ -130,6 +130,38 @@ describe('get_shopping_settings', () => {
   });
 });
 
+describe('share_list', () => {
+  const path = `/v1/lists/${LIST_ID}/sharing`;
+  const url = 'https://shukal.co.il/#join=abc';
+
+  it('shares by the address given and says nothing about an account', async () => {
+    const { call, calls } = await setup({ [`POST ${path}`]: () => ({ status: 202, body: { message: 'x' } }) });
+    const result = await call('share_list', { listId: LIST_ID, email: 'friend@example.test' });
+    expect(data(result)).toEqual({ listId: LIST_ID, email: 'friend@example.test' });
+    expect(calls.map(c => c.body)).toEqual([{ kind: 'external', email: 'friend@example.test' }]);
+  });
+
+  it('returns a link without an address, and warns that the previous one ended', async () => {
+    const { call, calls } = await setup({ [`POST ${path}/link`]: () => ({ status: 201, body: { id: 'i', url, expiresAt: 'x' } }) });
+    const result = await call('share_list', { listId: LIST_ID });
+    expect(data(result)).toEqual({ listId: LIST_ID, url });
+    expect(textOf(result)).toContain('previous link');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('refuses a broken address before any call, and explains a list of someone else', async () => {
+    const { call, calls } = await setup({ [`POST ${path}`]: failing(403, 'LIST_OWNER_REQUIRED') });
+    expect((await call('share_list', { listId: LIST_ID, email: 'friend' })).isError).toBe(true);
+    expect(calls).toHaveLength(0);
+    expect(textOf(await call('share_list', { listId: LIST_ID, email: 'friend@example.test' }))).toContain('owner');
+  });
+
+  it('tells a person connected before sharing existed to reconnect', async () => {
+    const { call } = await setup({ [`POST ${path}/link`]: failing(403, 'SHARING_NOT_APPROVED') });
+    expect(textOf(await call('share_list', { listId: LIST_ID }))).toContain('reconnect Shukal');
+  });
+});
+
 describe('duplicate_list', () => {
   const read = { [`GET /v1/lists/${LIST_ID}`]: body({ list: list([]) }) };
   const path = `POST /v1/lists/${LIST_ID}/duplicate`;
