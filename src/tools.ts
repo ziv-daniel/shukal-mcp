@@ -70,6 +70,7 @@ export const ANNOTATIONS: Record<string, typeof READ> = {
   check_product_price: READ,
   browse_department: READ,
   list_recent_items: READ,
+  list_price_checks: READ,
   get_shopping_settings: READ,
   search_all_brands: READ,
   get_list_recommendation: READ,

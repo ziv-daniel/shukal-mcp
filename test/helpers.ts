@@ -225,6 +225,15 @@ export const priceCheck = (extra: Record<string, unknown> = {}) => ({
   history: { days: 3, series: [6.5, 6.5, 6.2] },
   ...extra,
 });
+/** GET /v1/price-checks: the stored store has no distance, and the product carries fields this server does not read. */
+export const PRICE_CHECKS = {
+  checks: ['2026-12-23T14:10:00.000Z', '2026-12-20T08:00:00.000Z'].map((checkedAt, index) => ({
+    product: { ...product('gtin:1', 'חלב 3%'), department: 'dairy' },
+    checkedAt,
+    priceAgorot: 710 + index * 20,
+    store: { id: 'a', chainName: 'רשת', address: 'הרצל 1', city: 'רחובות' },
+  })),
+};
 export const lastPriceStore = { ...place('c'), lastPriceAgorot: 590 };
 
 /** List names one character too short and just long enough for Shukal. */
