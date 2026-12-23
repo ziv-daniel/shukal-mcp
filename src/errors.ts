@@ -49,6 +49,7 @@ const GUIDANCE: Record<string, string> = {
   PRODUCT_NOT_FOUND: 'That product is not in the Shukal catalogue. Search again with search_products.',
   LIST_LOCKED: 'This list is locked for the user (over their plan\'s list allowance). It can be read in the app only.',
   LIST_OWNER_REQUIRED: 'Only the owner of the list may do this.',
+  INVITE_SELF: 'That is the user\'s own address. Ask whom to share the list with.',
   INACTIVE_PRODUCT: 'That product is no longer sold. Search for another one with search_products.',
   UNSUPPORTED_AREA: 'The user\'s saved area is outside Shukal\'s coverage.',
   STORE_NOT_IN_AREA: 'That store is not in the user\'s area. Use a storeId from the latest compare_prices result.',

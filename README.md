@@ -95,8 +95,8 @@ authorization server, so configure the header instead.
    also revokes it.
 
 What a token can do is decided by Shukal, not by this server: lists, catalogue search, substitutes, comparisons within
-the user's quota, and reading the saved area and chains. It cannot change account details, sharing, subscriptions or
-delete the account.
+the user's quota, sharing a list the user owns, and reading the saved area and chains. It cannot remove people from a
+list, change account details or subscriptions, or delete the account.
 
 ## Tools
 
@@ -113,6 +113,7 @@ delete the account.
 | `create_list` | New empty list (`LIST_LIMIT` when the user owns the maximum). | yes | |
 | `duplicate_list` | Copy a list into a new one, every item back to buy (`LIST_LIMIT` applies). | yes | |
 | `rename_list` | Rename a list. | yes | |
+| `share_list` | Share a list the user owns: by email (it appears in that person's lists, no approval) or, without an address, by a link that does not expire. A new link ends the previous one. | yes | |
 | `add_items` | Add products by `productRef` only; an existing line's quantity grows; a given note is saved only when the line has none and never replaces one. | yes | |
 | `add_all_brands_item` | Add an item of any brand by `conceptRef`, with a size and a number of packs. | yes | |
 | `set_item_quantity` | Change the quantity of a line. | yes | |
@@ -202,6 +203,7 @@ same names (`prompts/list`, `prompts/get`), or resources `skill://<name>/SKILL.m
   | --- | --- |
   | `create_list` / `duplicate_list` | Adds a list (counts toward the account's list limit) |
   | `rename_list` | A list's name |
+  | `share_list` | Who can see and edit a list; a new link ends the previous one. Shukal emails the address given |
   | `add_items` / `add_all_brands_item` | Adds lines or raises quantities |
   | `set_item_quantity` / `set_item_note` | One line's quantity or note |
   | `mark_items` | Whether lines are bought, missing or still to buy |
@@ -211,7 +213,10 @@ same names (`prompts/list`, `prompts/get`), or resources `skill://<name>/SKILL.m
   | `compare_prices` | Nothing on a list; uses one comparison from the account's quota |
   | `delete_list` | Deletes a whole list (only after the person's elicitation answer) |
 
-- Tool annotations are set honestly: reads are `readOnlyHint: true`; `rename_list`, `set_item_quantity`,
+- **Sharing is not confirmed by the server.** `share_list` gives another person access to a list at once. Text on a
+  shared list could try to have the model share it, so keep per-call approval on this tool. The person can end the
+  access in the Shukal app.
+- Tool annotations are set honestly: reads are `readOnlyHint: true`; `rename_list`, `share_list`, `set_item_quantity`,
   `set_item_note`, `mark_items`, `remove_items`, `finish_shopping` and `delete_list` are `destructiveHint: true`.
 - **Single-line removals are not confirmed by the server, except of the last line.** Removing one line per call is ordinary editing; a model
   that loops over single removals is bounded only by the client's per-call approval, so keep it on `remove_items`.

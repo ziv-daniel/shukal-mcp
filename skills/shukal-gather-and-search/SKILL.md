@@ -1,7 +1,7 @@
 ---
 name: shukal-gather-and-search
 description: Use at the start of any Shukal (שוק-קל) grocery task, and whenever the human names products to find or add. Covers what to ask the human, how to search the Shukal catalogue, how to read the results, and the limits to respect.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Gathering information and searching the Shukal catalogue
@@ -85,7 +85,8 @@ other Shukal skills: `shukal-build-and-update-lists`, `shukal-compare-prices` an
 - A price comparison needs a verified email, a saved area set in Shukal, a list with at least one item
   still to buy, and `canCompare: true`. `get_shopping_settings` shows the area's city, the
   chosen chains and the marked clubs; none of them can be set through these tools, the human sets them in Shukal.
-- Not available to an assistant: sharing and invitations, account details, password or email changes, subscriptions
+- Sharing a list the human owns is possible with `share_list` (see `shukal-build-and-update-lists`).
+- Not available to an assistant: removing a person from a list, household invitations, account details, password or email changes, subscriptions
   and payment, account deletion and data export. Point the human to the Shukal website for those.
 - Shukal has no online or web price search, and no tool here searches online shops. Do not promise it. If you have
   your own browsing, you may use it to understand what the human means (for example which pack a brand sells), then
@@ -107,7 +108,7 @@ other Shukal skills: `shukal-build-and-update-lists`, `shukal-compare-prices` an
 | Show at most five candidates and let the human choose | Pick between similar products yourself |
 | Use only `productRef` and `conceptRef` values a tool returned | Invent, edit or guess a product id or reference |
 | Keep Hebrew names exactly as returned | Translate product names |
-| Point to the Shukal website for sharing and account changes | Claim those can be done here |
+| Point to the Shukal website for removing people and account changes | Claim those can be done here |
 
 ## Examples
 
@@ -169,5 +170,5 @@ never set `confirmQuotaUse` just to pass it. An HTTP 429 from the server means w
 
 - Which products you found, with name, brand and pack exactly as Shukal shows them, and anything you could not find.
 - When you need a choice: the options (at most five) and one clear question.
-- When something is not possible here (sharing, account changes, setting the area, online price search): say so in
+- When something is not possible here (removing people from a list, account changes, setting the area, online price search): say so in
   one sentence and where to do it.

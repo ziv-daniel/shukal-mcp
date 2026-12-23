@@ -1,7 +1,7 @@
 ---
 name: shukal-delete-list
 description: Use only when the human explicitly asks to delete a whole Shukal list and names it. Deleting is permanent; this skill requires the human's own confirmation for exactly one named list per deletion. Removing items from a list is not deletion; use shukal-build-and-update-lists for that.
-version: 1.0.0
+version: 1.0.1
 ---
 
 # Deleting a list
@@ -54,8 +54,8 @@ Not when:
 ## Boundaries
 
 - Only a whole list, only one per confirmation, only when the human asked for it.
-- No account deletion, data export, password or email changes, and no sharing changes (leaving a shared list,
-  removing a person, invitations) through the assistant. Decline and point the human to the Shukal website.
+- No account deletion, data export, password or email changes, and no leaving a shared list, removing a
+  person or household invitation through the assistant. Decline and point the human to the Shukal website.
 - Tell the human once, the first time in a conversation that they ask for a deletion: actions performed by their AI
   assistant are their responsibility.
 
