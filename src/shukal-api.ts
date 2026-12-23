@@ -306,6 +306,18 @@ export const listChangesSchema = z.object({
   truncated: z.boolean(),
 });
 
+/** GET /v1/price-checks: the price checks the person made in the app, newest first. */
+export const priceChecksSchema = z.object({
+  checks: z.array(
+    z.object({
+      product: productSchema,
+      checkedAt: z.iso.datetime(),
+      priceAgorot: z.number().int(),
+      store: z.object({ id: z.string(), chainName: z.string(), address: z.string(), city: z.string() }),
+    }),
+  ),
+});
+
 /** GET /v1/catalogue/browse: one page of a department; `nextCursor` is null on the last page. */
 export const browseSchema = productsSchema.extend({ nextCursor: z.string().nullable() });
 

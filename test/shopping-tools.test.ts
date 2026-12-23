@@ -1,7 +1,7 @@
 import type { Client } from '@modelcontextprotocol/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  connect, list, LIST_ID, priceCheck, product, rawPost, startServer, storedLine, strictList, textOf, TOKEN, UNIFIED_ID,
+  connect, list, LIST_ID, PRICE_CHECKS, priceCheck, product, rawPost, startServer, storedLine, strictList, textOf, TOKEN, UNIFIED_ID,
   unifiedStoredLine, type Route,
 } from './helpers.js';
 
@@ -61,6 +61,32 @@ describe('browse_department', () => {
     expect(textOf(await call('browse_department', { department: 'dairy', cursor: 'x' }))).toContain('nextCursor');
     expect((await call('browse_department', { department: 'hidden' })).isError).toBe(true);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('list_price_checks', () => {
+  const path = 'GET /v1/price-checks';
+
+  it('returns the checks newest first, each with its time, price and store, up to the limit', async () => {
+    const { call } = await setup({ [path]: body(PRICE_CHECKS) });
+    const all = data(await call('list_price_checks'));
+    const [latest] = PRICE_CHECKS.checks;
+    expect(all.checks.map((check: any) => check.price)).toEqual(['₪7.10', '₪7.30']);
+    expect(all.checks[0]).toMatchObject({
+      productId: latest.product.id,
+      checkedAt: latest.checkedAt,
+      store: { storeId: 'a', chain: latest.store.chainName },
+    });
+    expect(all.checks[0].productRef).toBeTruthy();
+    expect(data(await call('list_price_checks', { limit: 1 })).checks).toHaveLength(1);
+  });
+
+  it('answers an empty history, and an error when Shukal refuses', async () => {
+    const empty = await setup({ [path]: body({ checks: [] }) });
+    expect(data(await empty.call('list_price_checks'))).toEqual({ checks: [] });
+    await close?.();
+    const refused = await setup({ [path]: failing(403, 'PAT_NOT_ALLOWED') });
+    expect((await refused.call('list_price_checks')).isError).toBe(true);
   });
 });
 

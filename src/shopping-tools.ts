@@ -8,6 +8,7 @@ import {
   conceptsSchema,
   oneConceptSchema,
   oneListSchema,
+  priceChecksSchema,
   recentItemsSchema,
   recommendationSchema,
   sharedByEmailSchema,
@@ -98,6 +99,30 @@ export function registerShoppingTools({ api, refs, confirmRefs, tool, readList, 
       return ok(`${products.length + concepts.length} recent items. Inactive products cannot be added.`, {
         products: products.map(product => productView(refs, product)),
         allBrands: concepts.map(conceptView),
+      });
+    },
+  );
+
+  tool(
+    'list_price_checks',
+    {
+      title: 'Earlier price checks',
+      description:
+        'The price checks the user made in the Shukal app in the last 90 days, newest first: product, time, the cheapest ' +
+        'price then and its store. One per product and day. Checks made with check_product_price are not kept. These ' +
+        'are prices of the past: for the price now use check_product_price.',
+      inputSchema: z.object({ limit: z.number().int().min(1).max(300).default(50) }),
+    },
+    async ({ limit }) => {
+      const { checks } = await api.get(priceChecksSchema, '/v1/price-checks');
+      const shown = checks.slice(0, limit);
+      return ok(`${shown.length} of ${checks.length} price checks.`, {
+        checks: shown.map(({ product, checkedAt, priceAgorot, store }) => ({
+          ...productView(refs, product),
+          checkedAt,
+          price: shekels(priceAgorot),
+          store: { storeId: store.id, chain: store.chainName, address: `${store.address}, ${store.city}` },
+        })),
       });
     },
   );
