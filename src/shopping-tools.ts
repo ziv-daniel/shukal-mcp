@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { personConfirms } from './confirm.js';
 import { ToolRefusal } from './errors.js';
+import { readListChanges } from './events.js';
 import {
   browseSchema,
   clubsSchema,
@@ -166,6 +167,28 @@ export function registerShoppingTools({ api, refs, confirmRefs, tool, readList, 
       }
       const { url } = await api.send(shareLinkSchema, 'POST', `${path}/link`, { body: {} });
       return ok('Link created. Give it to the user to send. A previous link of this list no longer works.', { listId: id, url });
+    },
+  );
+
+  tool(
+    'list_shared_changes',
+    {
+      title: 'What changed on shared lists',
+      description:
+        'What other people did on lists the user shares with them, in the last 7 days, oldest first: list.changed (how ' +
+        'many items were added, removed or marked bought) and list.shared (somebody shared a list with the user). Never ' +
+        "the user's own edits. A change appears about 4 minutes after the last edit. Which items is not kept: read the " +
+        'list with get_list. Keep the cursor and pass it next time to get only what is new.',
+      inputSchema: z.object({
+        cursor: z.string().min(1).max(200).optional().describe('The cursor of an earlier answer, unchanged.'),
+      }),
+    },
+    async ({ cursor }) => {
+      const page = await readListChanges(api, cursor);
+      const events = page.events.map(({ id: _id, ...event }) => event);
+      const more = page.hasMore ? ' More are waiting: call again with the cursor.' : '';
+      const lost = page.truncated ? ' The cursor is older than 7 days, so some changes are missing.' : '';
+      return ok(`${events.length} changes.${more}${lost}`, { events, cursor: page.cursor, hasMore: page.hasMore });
     },
   );
 
