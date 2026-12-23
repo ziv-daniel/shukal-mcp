@@ -155,6 +155,11 @@ describe('share_list', () => {
     expect(calls).toHaveLength(0);
     expect(textOf(await call('share_list', { listId: LIST_ID, email: 'friend@example.test' }))).toContain('owner');
   });
+
+  it('tells a person connected before sharing existed to reconnect', async () => {
+    const { call } = await setup({ [`POST ${path}/link`]: failing(403, 'SHARING_NOT_APPROVED') });
+    expect(textOf(await call('share_list', { listId: LIST_ID }))).toContain('reconnect Shukal');
+  });
 });
 
 describe('duplicate_list', () => {

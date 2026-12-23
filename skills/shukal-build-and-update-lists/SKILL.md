@@ -189,6 +189,7 @@ Products, stores, prices and numbers in these dialogues are invented. Never reus
 | `LIST_LOCKED` | The list is locked: it is over the plan's allowance. Relay Shukal's message. |
 | `LIST_OWNER_REQUIRED` | Only the list's owner may do this. |
 | `INVITE_SELF` | That is the human's own address. Ask whom to share with. |
+| `SHARING_NOT_APPROVED` | The connection was approved before sharing existed. The human reconnects Shukal, or creates a new access key, then asks again. |
 | `INSUFFICIENT_SCOPE`, `PAT_NOT_ALLOWED` | The connection may not do this. Relay the guidance in the error. |
 | `REVISION_CONFLICT`, `LINE_CONFLICT` | Read the list with `get_list`, apply the change once more, tell the human what had changed. |
 | `CONFIRMATION_UNAVAILABLE` | The client cannot ask the human. They remove the items, or finish the trip, in the Shukal app. |

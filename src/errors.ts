@@ -30,6 +30,9 @@ const GUIDANCE: Record<string, string> = {
   INSUFFICIENT_SCOPE:
     'The user did not grant this connection permission for this action (it was connected with read access only). ' +
     'Tell the user they can reconnect Shukal in their AI assistant and allow "add and edit" this time. Do not retry.',
+  SHARING_NOT_APPROVED:
+    'This connection was approved before sharing existed. Tell the user to disconnect and reconnect Shukal in their AI ' +
+    'assistant (or to create a new access key), then ask again. Do not retry.',
   EMAIL_VERIFICATION_REQUIRED: 'The user must verify their email address in Shukal first.',
   PAT_NOT_ALLOWED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
   ORIGIN_DENIED: 'This action is not available to AI assistants. Point the user to the Shukal website.',
