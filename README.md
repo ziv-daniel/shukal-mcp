@@ -98,6 +98,21 @@ What a token can do is decided by Shukal, not by this server: lists, catalogue s
 the user's quota, sharing a list the user owns, and reading the saved area and chains. It cannot remove people from a
 list, change account details or subscriptions, or delete the account.
 
+## Events
+
+For clients that support [MCP Events](https://modelcontextprotocol.io/extensions/events/overview) (`io.modelcontextprotocol/events`,
+protocol 2026-07-28), by `events/poll`:
+
+- `list.changed`: another person changed a shared list. `listId` and counts of items `added`, `removed` and `bought`.
+- `list.shared`: somebody shared a list with the user. `listId`.
+
+Names, items and notes are never in an event: they are text other people wrote. The user's own edits are not told, and
+access to the list is checked at every poll. This server keeps no subscription and no event; Shukal keeps them for 7
+days. Push streams are off, and webhooks (the only way ChatGPT takes events today) are not offered yet. Other clients
+get the same through the `list_shared_changes` tool.
+
+The Events part of the SDK is experimental, so `@modelcontextprotocol/server` is pinned to one version.
+
 ## Tools
 
 | Tool | What it does | Token | Confirmation |
@@ -114,6 +129,7 @@ list, change account details or subscriptions, or delete the account.
 | `duplicate_list` | Copy a list into a new one, every item back to buy (`LIST_LIMIT` applies). | yes | |
 | `rename_list` | Rename a list. | yes | |
 | `share_list` | Share a list the user owns: by email (it appears in that person's lists, no approval) or, without an address, by a link that does not expire. A new link ends the previous one. | yes | |
+| `list_shared_changes` | What other people did on the user's shared lists in the last 7 days: counts of items added, removed and bought, and lists shared with the user. Takes a cursor. | yes | |
 | `add_items` | Add products by `productRef` only; an existing line's quantity grows; a given note is saved only when the line has none and never replaces one. | yes | |
 | `add_all_brands_item` | Add an item of any brand by `conceptRef`, with a size and a number of packs. | yes | |
 | `set_item_quantity` | Change the quantity of a line. | yes | |
@@ -196,7 +212,7 @@ same names (`prompts/list`, `prompts/get`), or resources `skill://<name>/SKILL.m
 - **Keep per-call approval on state-changing tools.** Auto-approve at most the read-only ones (`readOnlyHint: true`):
   `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`, `check_product_price`,
   `browse_department`, `list_recent_items`, `search_all_brands`, `get_shopping_settings`, `get_list_recommendation`,
-  `get_usage_guide`. Every
+  `list_shared_changes`, `get_usage_guide`. Every
   other tool changes something:
 
   | Tool | What it can change |

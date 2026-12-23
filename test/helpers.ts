@@ -230,3 +230,17 @@ export const lastPriceStore = { ...place('c'), lastPriceAgorot: 590 };
 /** List names one character too short and just long enough for Shukal. */
 export const SHORT_NAME = 'אב';
 export const NOTES = { first: 'פרוס', second: 'בלי מלח' };
+
+/** GET /v1/list-changes as Shukal answers it, with an event type this server does not know. */
+export const NEXT_CURSOR = '2026-12-23T14:10:00.000000Z_22222222-2222-4222-8222-222222222222';
+const at = '2026-12-23T14:10:00.000000Z';
+export const LIST_CHANGES = {
+  events: [
+    { type: 'list.shared', id: 'e1', listId: LIST_ID, at },
+    { type: 'list.changed', id: 'e2', listId: LIST_ID, at, added: 3, removed: 1, bought: 0 },
+    { type: 'list.later', id: 'e3', listId: LIST_ID, at },
+  ],
+  cursor: NEXT_CURSOR,
+  hasMore: false,
+  truncated: false,
+};

@@ -280,6 +280,32 @@ export const deletedSchema = z.object({ ok: z.literal(true) });
 export const sharedByEmailSchema = z.object({ message: z.string() });
 export const shareLinkSchema = z.object({ url: z.url() });
 
+/** GET /v1/list-changes: what others did on the shared lists. Counts only; a type added later is dropped. */
+const listChange = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('list.changed'),
+    id: z.string().min(1),
+    listId: z.uuid(),
+    at: z.iso.datetime(),
+    added: z.number(),
+    removed: z.number(),
+    bought: z.number(),
+  }),
+  z.object({ type: z.literal('list.shared'), id: z.string().min(1), listId: z.uuid(), at: z.iso.datetime() }),
+]);
+export type ListChange = z.infer<typeof listChange>;
+export const listChangesSchema = z.object({
+  events: z.array(z.unknown()).transform(events =>
+    events.flatMap(event => {
+      const known = listChange.safeParse(event);
+      return known.success ? [known.data] : [];
+    }),
+  ),
+  cursor: z.string(),
+  hasMore: z.boolean(),
+  truncated: z.boolean(),
+});
+
 /** GET /v1/catalogue/browse: one page of a department; `nextCursor` is null on the last page. */
 export const browseSchema = productsSchema.extend({ nextCursor: z.string().nullable() });
 

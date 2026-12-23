@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { McpServer, type CallToolResult, type InputRequiredResult } from '@modelcontextprotocol/server';
 import { logConfirm, personConfirms, stale, type ConfirmContext } from './confirm.js';
 import { z } from 'zod';
+import { listEvents } from './events.js';
 import { AUTH_REQUIRED_MESSAGE, ToolRefusal, toToolError } from './errors.js';
 import type { RefSigner } from './refs.js';
 import { registerShoppingTools } from './shopping-tools.js';
@@ -72,6 +73,7 @@ export const ANNOTATIONS: Record<string, typeof READ> = {
   get_shopping_settings: READ,
   search_all_brands: READ,
   get_list_recommendation: READ,
+  list_shared_changes: READ,
   get_usage_guide: READ,
   create_list: ADD,
   add_items: ADD,
@@ -587,7 +589,10 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
 
 /** One fresh server per HTTP request: nothing survives the request. */
 export function createShukalServer(deps: ToolDeps): McpServer {
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
+  const server = new McpServer(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    { instructions: INSTRUCTIONS, extensions: deps.api.hasToken ? [listEvents(deps.api)] : [] },
+  );
   registerTools(server, deps);
   registerSkills(server);
   return server;

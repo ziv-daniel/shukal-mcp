@@ -86,6 +86,8 @@ other Shukal skills: `shukal-build-and-update-lists`, `shukal-compare-prices` an
   still to buy, and `canCompare: true`. `get_shopping_settings` shows the area's city, the
   chosen chains and the marked clubs; none of them can be set through these tools, the human sets them in Shukal.
 - Sharing a list the human owns is possible with `share_list` (see `shukal-build-and-update-lists`).
+- "Did anyone change our list?": `list_shared_changes` says how many items others added, removed or bought in the last 7
+  days, about 4 minutes after the edit. It does not say which items or who; `get_list` shows the list as it is now.
 - Not available to an assistant: removing a person from a list, household invitations, account details, password or email changes, subscriptions
   and payment, account deletion and data export. Point the human to the Shukal website for those.
 - Shukal has no online or web price search, and no tool here searches online shops. Do not promise it. If you have
