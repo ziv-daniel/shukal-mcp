@@ -332,6 +332,19 @@ describe('comparison', () => {
     expect((post[0].body as any).requestKey).toMatch(/^[A-Za-z0-9_-]{16,100}$/);
   });
 
+  it('gives the date of a store whose price file is old, and no date for the others', async () => {
+    const oldPricesAt = '2026-12-19T06:00:00.000Z';
+    const { client } = await setup({
+      ...routes,
+      'POST /v1/comparisons': () => ({
+        body: { complete: [store('a', 1234), { ...store('b', 900), oldPricesAt }], partial: [], eligibleStoreCount: 2 },
+      }),
+    });
+    const result = await call(client, 'compare_prices', { listId: LIST_ID, confirmQuotaUse: true });
+    const { complete } = result.structuredContent as any;
+    expect(complete.map((s: any) => s.oldPricesAt)).toEqual([undefined, oldPricesAt]);
+  });
+
   it('never retries a failed comparison', async () => {
     const { client, calls } = await setup({
       ...routes,
@@ -357,6 +370,14 @@ describe('check_product_price', () => {
     // A last price is never among the stores that price the product now.
     expect(data.notInCurrentPriceList).toEqual([expect.objectContaining({ storeId: 'c', lastPrice: '₪5.90' })]);
     expect(calls.map(c => `${c.method} ${c.path}`)).toEqual([path]);
+  });
+
+  it('gives the date of a store whose price file is old', async () => {
+    const oldPricesAt = '2026-12-19T06:00:00.000Z';
+    const [first, second] = priceCheck().stores;
+    const { client } = await setup({ [path]: () => ({ body: priceCheck({ stores: [first, { ...second, oldPricesAt }] }) }) });
+    const result = await call(client, 'check_product_price', { productId: 'gtin:1' });
+    expect((result.structuredContent as any).stores.map((s: any) => s.oldPricesAt)).toEqual([undefined, oldPricesAt]);
   });
 
   it('answers when no store prices the product', async () => {
