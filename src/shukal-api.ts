@@ -226,6 +226,8 @@ const storeBasketSchema = z.object({
   totalAgorot: z.number().nullable(),
   subtotalAgorot: z.number(),
   missingProductIds: z.array(z.string()).default([]),
+  /** The time of the store's price file, sent only when it is over 72 hours old. */
+  oldPricesAt: z.string().optional(),
   lines: z.array(comparisonLineSchema),
 });
 export type StoreBasket = z.infer<typeof storeBasketSchema>;
@@ -243,6 +245,7 @@ const priceCheckPlaceSchema = z.object({
   address: z.string(),
   city: z.string(),
   distanceKm: z.number(),
+  oldPricesAt: z.string().optional(),
 });
 export type PriceCheckPlace = z.infer<typeof priceCheckPlaceSchema>;
 /** GET /v1/products/:productId/prices: one product at the stores of the user's saved area, cheapest first. */

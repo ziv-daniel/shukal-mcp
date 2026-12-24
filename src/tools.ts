@@ -134,6 +134,7 @@ function storeView(store: StoreBasket) {
     total: shekels(store.totalAgorot),
     pricedSubtotal: shekels(store.subtotalAgorot),
     missingProductIds: store.missingProductIds,
+    oldPricesAt: store.oldPricesAt,
     stalePriceLines: store.lines.filter(line => line.stale).length,
     substitutedLines: store.lines
       .filter(line => line.smartSwap)
@@ -146,6 +147,7 @@ const placeView = (store: PriceCheckPlace) => ({
   chain: store.chainName,
   address: `${store.address}, ${store.city}`,
   distanceKm: store.distanceKm,
+  oldPricesAt: store.oldPricesAt,
 });
 
 export interface ToolDeps {
@@ -472,7 +474,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
     async ({ productId: pid, maxStores }) => {
       const checked = await api.get(priceCheckSchema, `/v1/products/${encodeURIComponent(pid)}/prices`);
       const { product, stores, history, lastPriceStores } = checked;
-      return ok(`${stores.length} stores in the area price "${product.name}". Prices are for one unit, or one kilogram for a product sold by weight.`, {
+      return ok(`${stores.length} stores in the area price "${product.name}". Prices are for one unit, or one kilogram for a product sold by weight. The prices of a store with oldPricesAt are from that date.`, {
         productId: product.id,
         name: product.name,
         brand: product.brand || undefined,
@@ -532,7 +534,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         timeoutMs: deps.compareTimeoutMs,
       });
       const quotaLeft = await readQuota().catch(() => undefined);
-      return ok('Comparison done. Cheapest complete stores first; partial stores lack some items.', {
+      return ok('Comparison done. Cheapest complete stores first; a store with oldPricesAt comes after them, and its prices are from that date. Partial stores lack some items.', {
         listId: id,
         eligibleStoreCount: result.eligibleStoreCount,
         complete: result.complete.slice(0, maxStores).map(storeView),

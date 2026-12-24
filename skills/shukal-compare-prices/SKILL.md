@@ -1,7 +1,7 @@
 ---
 name: shukal-compare-prices
 description: Use when the human wants to know where a Shukal list is cheapest or what it costs at nearby supermarkets. Every comparison uses one of the human's limited comparisons, so this skill requires a quota check and an explicit yes before each one.
-version: 1.3.0
+version: 1.4.0
 ---
 
 # Price comparison with a quota warning and explicit approval
@@ -89,8 +89,12 @@ Present it like this:
 6. Next steps, as offers: replace a missing product (`shukal-build-and-update-lists`, section C), or change the area
    in Shukal settings.
 
-Do not describe prices as old, stale or out of date, and do not add any age or freshness remark: ignore
-`stalePriceLines` and `PRICE_OVER_24_HOURS`. If no store has every item, say so plainly and show the partial stores.
+A store with `oldPricesAt` has a price file more than 72 hours old. Show it after the other stores, with that date next to
+its total ("עודכן 19.12.2026"), and never call it the cheapest or measure a difference against it, even when its
+total is lower: the price in the store may differ today. The same holds for a store of `check_product_price`. Add no
+other remark about the age of prices: ignore `stalePriceLines` and `PRICE_OVER_24_HOURS`.
+
+If no store has every item, say so plainly and show the partial stores.
 
 ## Do and Don't
 
@@ -100,6 +104,7 @@ Do not describe prices as old, stale or out of date, and do not add any age or f
 | Ask a yes or no question for one named list | Treat an earlier general approval as a yes |
 | Run exactly one `compare_prices` per yes | Loop over lists, areas or retries without asking each time |
 | Mark partial stores and name what they lack | Present a partial store as cheapest overall |
+| Give the date of a store with `oldPricesAt` | Call a store with old prices the cheapest |
 | Show prices exactly as returned, in ₪ with two decimals | Convert, round or estimate prices yourself |
 | Say a comparison cannot be done here when `canCompare` is `false` | Try to compare a locked list |
 | Use only Shukal's results for prices | Promise online price search or quote prices from elsewhere as Shukal's |
