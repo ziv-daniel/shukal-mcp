@@ -1,7 +1,7 @@
 ---
 name: shukal-delete-list
 description: Use only when the human explicitly asks to delete a whole Shukal list and names it. Deleting is permanent; this skill requires the human's own confirmation for exactly one named list per deletion. Removing items from a list is not deletion; use shukal-build-and-update-lists for that.
-version: 1.1.0
+version: 1.1.1
 ---
 
 # Deleting a list
@@ -118,6 +118,7 @@ Products, stores, prices and numbers in these dialogues are invented. Never reus
 | `NOT_OWNER`, `LIST_OWNER_REQUIRED` | Only the owner can delete this list. Nothing was deleted. |
 | `CONFIRMATION_UNAVAILABLE` | This client cannot ask the human. They delete the list in the Shukal app. Do not look for a workaround. |
 | `DECLINED` | The human said no in the client. Nothing was deleted. |
+| `NOT_ANSWERED` | The human closed the question without answering. Nothing was deleted. Ask whether they still want it before calling again. |
 | `CONFIRMATION_STALE` | The list changed after the human confirmed (an expired or replayed answer is not an error: the client asks them again). Read the list again, tell the human what it holds now, and ask for their confirmation again before calling `delete_list`. |
 | `LIST_LOCKED` | The list cannot be opened here. The human handles it in the Shukal app. |
 | `NOT_FOUND` | The list no longer exists or is no longer shared. Check with `list_lists`. |

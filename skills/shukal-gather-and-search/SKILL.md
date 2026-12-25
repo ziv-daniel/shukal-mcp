@@ -1,7 +1,7 @@
 ---
 name: shukal-gather-and-search
 description: Use at the start of any Shukal (שוק-קל) grocery task, and whenever the human names products to find or add. Covers what to ask the human, how to search the Shukal catalogue, how to read the results, and the limits to respect.
-version: 1.5.0
+version: 1.6.0
 ---
 
 # Gathering information and searching the Shukal catalogue
@@ -164,6 +164,7 @@ never set `confirmQuotaUse` just to pass it. An HTTP 429 from the server means w
 | Code | What to do |
 | --- | --- |
 | `AUTH_REQUIRED`, `INVALID_TOKEN` | The connection is missing, expired or was disconnected, or the account's email is not verified. Tell the human to check that the email is verified, then reconnect Shukal in the assistant's settings. Do not retry. |
+| `INSUFFICIENT_SCOPE` | The human did not allow this assistant what the tool needs; `guidance` names it. Say so in one sentence, and that they can allow it in the Shukal account under "חיבור עוזר AI". Never fill the gap with a guess. Do not retry until they say they did. |
 | `UNTRUSTED_CLIENT`, `ISRAEL_ONLY` | Shukal refused the connection. Explain it and do not retry. |
 | `NOT_FOUND` | The list does not exist or is no longer shared with the human. Check with `list_lists`. |
 | `PAT_NOT_ALLOWED`, `ORIGIN_DENIED` | Not available to assistants; point to the Shukal website. |

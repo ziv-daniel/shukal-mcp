@@ -133,7 +133,8 @@ export function registerShoppingTools({ api, refs, confirmRefs, tool, readList, 
       title: 'Shopping area, chains and clubs',
       description:
         'What the user\'s prices are based on: the city and radius of the saved area, the chosen chains and the marked ' +
-        'customer clubs. Never holds the address. Read only: the user changes these in the Shukal app.',
+        'customer clubs. The street and house number are there only when the user allowed this assistant to see them; ' +
+        'never ask for them. Read only: the user changes these in the Shukal app.',
       inputSchema: z.object({}),
     },
     async () => {
@@ -144,7 +145,13 @@ export function registerShoppingTools({ api, refs, confirmRefs, tool, readList, 
       const { area, chains, chainIds, noChains } = settings;
       const allChains = !noChains && chainIds.length === 0;
       return ok(area ? 'The user\'s shopping settings.' : 'The user has no saved area, so prices cannot be compared.', {
-        area: area && { city: cityOf(area.label), radiusKm: area.radiusKm, chosenCityCount: area.cityIds?.length ?? 0 },
+        area: area && {
+          city: cityOf(area.label),
+          radiusKm: area.radiusKm,
+          chosenCityCount: area.cityIds?.length ?? 0,
+          street: area.street,
+          houseNumber: area.houseNumber,
+        },
         allChains,
         noChains,
         chains: noChains ? [] : chains.filter(chain => allChains || chainIds.includes(chain.id)).map(chain => chain.name),
