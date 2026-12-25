@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { APPROVAL_HEADER, askIfAllowed, personConfirms } from './confirm.js';
 import { ToolRefusal } from './errors.js';
 import { readListChanges } from './events.js';
+import { QUESTIONS } from './questions.js';
 import {
   browseSchema,
   clubsSchema,
@@ -223,9 +224,7 @@ export function registerShoppingTools({ api, refs, confirmRefs, tool, readList, 
       const answer = personConfirms(ctx, confirmRefs, {
         tool: 'invite_person',
         action: `invite|${address ?? 'link'}`,
-        message: address
-          ? `Invite ${address} to join your Shukal account? Shukal will email them an invitation in your name.`
-          : 'Create a link that invites one person to join your Shukal account? The first person who uses it joins.',
+        message: address ? QUESTIONS.inviteByEmail(address) : QUESTIONS.inviteByLink,
       });
       const byMail = (headers: Record<string, string>) =>
         api.send(sharedByEmailSchema, 'POST', '/v1/people/invite', { body: { email: address }, headers });
@@ -325,9 +324,7 @@ export function registerShoppingTools({ api, refs, confirmRefs, tool, readList, 
       const { asking } = personConfirms(ctx, confirmRefs, {
         tool: 'finish_shopping',
         action: `finish|${id}|${list.revision}`,
-        message:
-          `Finish shopping on the list "${list.name}"? ${leaving} bought or removed items leave the list, ` +
-          `${list.items.length - leaving} stay.`,
+        message: QUESTIONS.finishShopping(list, leaving),
       });
       if (asking) return asking;
       const body = { revision: list.revision };

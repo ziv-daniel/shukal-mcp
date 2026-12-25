@@ -276,7 +276,7 @@ describe('finish_shopping', () => {
   it('asks the person, then finishes the revision they saw', async () => {
     const s = await start();
     const asked = await s.ask('finish_shopping');
-    expect(asked.inputRequests.confirm.params.message).toContain('1 bought or removed items leave the list, 2 stay');
+    expect(asked.inputRequests.confirm.params.message).toContain('שנקנו או הוסרו: 1. נשארים בה: 2.');
     expect(s.sent()).toHaveLength(0);
     const done = await s.ask('finish_shopping', answer(asked.requestState));
     expect(done.structuredContent.itemCount).toBe(2);

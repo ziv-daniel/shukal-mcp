@@ -1,6 +1,7 @@
 import { acceptedContent, inputRequired, inputResponse, type InputRequiredResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { ToolRefusal } from './errors.js';
+import { CONFIRM_LABEL } from './questions.js';
 import type { RefSigner } from './refs.js';
 import { ShukalApiError, type ShukalApi } from './shukal-api.js';
 
@@ -108,7 +109,7 @@ export function personConfirms(
         // The box is not `required`: a client may hold back an answer that leaves it unticked, and that is an answer too.
         requestedSchema: {
           type: 'object',
-          properties: { confirm: { type: 'boolean', title: 'Yes, do it', default: false } },
+          properties: { confirm: { type: 'boolean', title: CONFIRM_LABEL, default: false } },
         },
       }),
     },

@@ -46,7 +46,7 @@ Not when:
    that names this list and says to delete it counts ("כן, למחוק את 'מסיבה'"). A bare "yes", "ok", "do it" or a
    general approval given earlier is not enough: ask again.
 5. **Call `delete_list`** with that list's `listId`. The server then asks the human directly in the MCP client
-   ("Delete the list ... permanently?"). Tell the human to expect that question. Only their answer there deletes the
+   (in Hebrew: "למחוק לצמיתות את הרשימה ...?"). Tell the human to expect that question. Only their answer there deletes the
    list; your call alone deletes nothing.
 6. **Report.** On success, call `list_lists` and tell the human the list is deleted and which lists remain.
    On `DECLINED`, tell them nothing was deleted.

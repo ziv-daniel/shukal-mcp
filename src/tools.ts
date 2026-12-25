@@ -4,6 +4,7 @@ import { APPROVAL_HEADER, askIfAllowed, logConfirm, personConfirms, stale, type 
 import { z } from 'zod';
 import { listEvents } from './events.js';
 import { AUTH_REQUIRED_MESSAGE, ToolRefusal, toToolError } from './errors.js';
+import { QUESTIONS } from './questions.js';
 import type { RefSigner } from './refs.js';
 import { registerShoppingTools } from './shopping-tools.js';
 import { registerSkills, usageGuide, usageGuideInput } from './skills.js';
@@ -364,7 +365,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       const bulk = removing.length > 1 || removing.length > current.items.length / 2;
       if (bulk) {
         const action = `remove|${id}|${current.revision}|${[...productIds].sort().join(',')}`;
-        const question = `Remove ${removing.length} of ${current.items.length} items from the list "${current.name}"?`;
+        const question = QUESTIONS.removeItems(current, removing.length);
         const { asking } = personConfirms(ctx, confirmRefs, { tool: 'remove_items', action, message: question });
         if (asking) return asking;
       }
@@ -560,7 +561,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       const list = await readList(id);
       if (list.permission !== 'owner')
         throw new ToolRefusal('NOT_OWNER', 'Only the owner can delete this list. Nothing was deleted.');
-      const question = `Delete the list "${list.name}" (${list.items.length} items) permanently?`;
+      const question = QUESTIONS.deleteList(list);
       const answer = personConfirms(ctx, confirmRefs, {
         tool: 'delete_list',
         action: `delete|${id}|${list.revision}`,
