@@ -61,6 +61,11 @@ export class ShukalApi {
     return this.options.token !== undefined;
   }
 
+  /** The caller is an AI assistant the user connected, not a personal access key. */
+  get isAssistant(): boolean {
+    return this.options.token?.startsWith('soat_') ?? false;
+  }
+
   /** GET with a bounded retry (network errors, 502, 504): reads are idempotent. */
   get<S extends z.ZodType>(schema: S, path: string, call: CallOptions = {}): Promise<z.infer<S>> {
     return this.request(schema, 'GET', path, call, MAX_READ_RETRIES);

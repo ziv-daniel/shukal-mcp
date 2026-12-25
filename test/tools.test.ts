@@ -181,7 +181,7 @@ describe('bulk removal', () => {
     const server = await raw(routes);
     const first = await server.ask(params);
     expect(first.resultType).toBe('input_required');
-    expect(first.inputRequests.confirm.params.message).toContain('8 of 8');
+    expect(first.inputRequests.confirm.params.message).toContain('להסיר 8 פריטים');
     expect(server.calls.some(c => c.method === 'PATCH')).toBe(false);
     const done = await server.answer(params, first.requestState, 'accept');
     expect(done.isError).toBeFalsy();

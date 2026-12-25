@@ -37,7 +37,15 @@ const GUIDANCE: Record<string, string> = {
     'change may be retried once. Never repeat a comparison or a deletion without asking the user again.',
   LINE_CONFLICT: 'An item changed elsewhere (maybe in the app). Read the list again with get_list, then retry once.',
   LIST_LIMIT: 'The user has reached the number of lists they may own. Offer to reuse an existing list.',
-  CONFIRMATION_REQUIRED: 'Deleting a list needs the user\'s explicit confirmation (see delete_list).',
+  CONFIRMATION_REQUIRED:
+    'This needs the user\'s explicit confirmation, given in the MCP client, for this one action. Nothing was changed. ' +
+    'Call the tool again so the user is asked.',
+  APPROVE_AGAIN:
+    'This connection was approved before Shukal let the user choose what an assistant may do. Tell the user to connect ' +
+    'Shukal again in their AI assistant and choose there, then ask again. Do not retry.',
+  HOUSEHOLD_LIMIT: 'The user\'s account already has two people. They can remove one in the Shukal app first.',
+  HOUSEHOLD_OWNER_REQUIRED: 'Only the person who opened the shared account may invite to it.',
+  EMAIL_BUSY: 'Shukal cannot send mail right now, so nobody was invited. Tell the user to try again later.',
   BULK_REMOVE_CONFIRMATION_REQUIRED: 'Removing many items needs the user\'s explicit confirmation. The list may have changed: call remove_items again so the server asks them.',
   AREA_REQUIRED: 'The user has no saved area. They set one in Shukal settings before comparing.',
   AREA_TOO_BROAD: 'The saved area holds too many stores. The user should choose a smaller area in Shukal.',
@@ -49,7 +57,7 @@ const GUIDANCE: Record<string, string> = {
   PRODUCT_NOT_FOUND: 'That product is not in the Shukal catalogue. Search again with search_products.',
   LIST_LOCKED: 'This list is locked for the user (over their plan\'s list allowance). It can be read in the app only.',
   LIST_OWNER_REQUIRED: 'Only the owner of the list may do this.',
-  INVITE_SELF: 'That is the user\'s own address. Ask whom to share the list with.',
+  INVITE_SELF: 'That is the user\'s own address. Ask who the other person is.',
   INACTIVE_PRODUCT: 'That product is no longer sold. Search for another one with search_products.',
   UNSUPPORTED_AREA: 'The user\'s saved area is outside Shukal\'s coverage.',
   STORE_NOT_IN_AREA: 'That store is not in the user\'s area. Use a storeId from the latest compare_prices result.',
