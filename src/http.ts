@@ -122,7 +122,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
           (authInfo?.extra?.forward as Record<string, string> | undefined) ?? {},
         ),
         refs,
-        confirmRefs: RefSigner.forToken(authInfo?.token ?? ''),
+        confirmRefs: RefSigner.forToken(authInfo?.token ?? '', config.forwardSecret),
         compareTimeoutMs: config.compareTimeoutMs,
       }),
     MAX_BODY,

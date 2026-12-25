@@ -148,16 +148,17 @@ The Events part of the SDK is experimental, so `@modelcontextprotocol/server` is
 | `get_list_recommendation` | The store Shukal last recommended for the main list, if one holds for the list as it is. | yes | |
 | `compare_prices` | Price the list at the stores of the user's area. Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
 | `delete_list` | Permanently delete a list the user owns. | yes | The person, in the client, every time |
+| `invite_person` | Invite one person of the household to the user's account, by email or with a link. OAuth connections only. | yes | The person, in the client, every time |
 
 Rules the server enforces, not only describes:
 
 - **Quota.** `compare_prices` refuses to run unless `confirmQuotaUse` is `true` (schema-enforced). The model is told to
   call `get_quota`, tell the user what remains and get an explicit yes first. A comparison is never retried
   automatically.
-- **Deletion, bulk removal and finishing a trip are confirmed by the person, not the model.** `delete_list` (after checking that the user
-  owns the list), `finish_shopping` and `remove_items` of more than one line, or of the last line, return an MCP elicitation (`input_required`, protocol
+- **Deletion, invitations, bulk removal and finishing a trip are confirmed by the person, not the model.** `delete_list` (after checking that the user
+  owns the list), `invite_person`, `finish_shopping` and `remove_items` of more than one line, or of the last line, return an MCP elicitation (`input_required`, protocol
   2026-07-28) that the client shows to the person. Only an accepted answer, with the server's signed state for that
-  exact list, list revision and set of items, given within 5 minutes, makes the change (with Shukal's confirmation header, `X-Kaniti-Confirm-Delete: <list id>`, for a deletion or removal). A declined
+  exact list, list revision and set of items, given within 5 minutes, makes the change (with Shukal's confirmation header, `X-Kaniti-Confirm-Delete: <list id>`, for a deletion or removal). For a deletion or an invitation by an OAuth connection, the answer's one-time id goes to Shukal as `X-Shukal-Approval` with the forwarding secret, and Shukal accepts it once. A declined
   answer changes nothing. A client without the `elicitation` capability is refused (`CONFIRMATION_UNAVAILABLE`), and
   the person does it in the Shukal app.
 - **No invented products.** `add_items`, `add_all_brands_item` and `choose_substitute` accept only references minted by this
@@ -232,12 +233,13 @@ same names (`prompts/list`, `prompts/get`), or resources `skill://<name>/SKILL.m
   | `choose_substitute` / `cancel_substitute` | The saved substitute for one product |
   | `compare_prices` | Nothing on a list; uses one comparison from the account's quota |
   | `delete_list` | Deletes a whole list (only after the person's elicitation answer) |
+  | `invite_person` | Who may join the user's account. Shukal emails the address given (only after the person's elicitation answer) |
 
 - **Sharing is not confirmed by the server.** `share_list` gives another person access to a list at once. Text on a
   shared list could try to have the model share it, so keep per-call approval on this tool. The person can end the
   access in the Shukal app.
 - Tool annotations are set honestly: reads are `readOnlyHint: true`; `rename_list`, `share_list`, `set_item_quantity`,
-  `set_item_note`, `mark_items`, `remove_items`, `finish_shopping` and `delete_list` are `destructiveHint: true`.
+  `set_item_note`, `mark_items`, `remove_items`, `finish_shopping`, `invite_person` and `delete_list` are `destructiveHint: true`.
 - **Single-line removals are not confirmed by the server, except of the last line.** Removing one line per call is ordinary editing; a model
   that loops over single removals is bounded only by the client's per-call approval, so keep it on `remove_items`.
 - **The token can do more than these tools.** A Shukal token is not limited to what this server exposes: a client that

@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
 /**
  * Server-minted, stateless handles (2026-07-28 statelessness: cross-call state travels as tool arguments).
@@ -10,12 +10,12 @@ export class RefSigner {
   constructor(private readonly secret: string) {}
 
   /**
-   * A signer whose key is derived from the caller's own access token. Used for confirmations: it needs no shared
-   * secret, so it verifies on any process or after a restart (PRODUCT_REF_SECRET may be unset, giving every
-   * process its own random key), and a state minted for one user never verifies for another.
+   * A signer for confirmations: its key is derived from the caller's own access token and, where the server has one,
+   * from the secret it shares with the Shukal API. It verifies on any process or after a restart (PRODUCT_REF_SECRET
+   * may be unset, giving every process its own random key), and a state minted for one user never verifies for another.
    */
-  static forToken(token: string): RefSigner {
-    return new RefSigner(createHmac('sha256', 'shukal-mcp-confirmation').update(token).digest('base64url'));
+  static forToken(token: string, secret = ''): RefSigner {
+    return new RefSigner(createHmac('sha256', `shukal-mcp-confirmation${secret}`).update(token).digest('base64url'));
   }
 
   private mac(payload: string): string {
@@ -57,17 +57,18 @@ export class RefSigner {
 
   /**
    * The signed requestState of one confirmation round (personConfirms): the action (bound to its list, the list's
-   * revision and the items) and the time it expires.
+   * revision and the items, or to the address invited), the time it expires, and the approval's id, which Shukal
+   * accepts once.
    */
-  confirmation(action: string, expiresAt: number): string {
-    return this.sign(`c|${JSON.stringify([action, expiresAt])}`);
+  confirmation(action: string, expiresAt: number, approval: string = randomUUID()): string {
+    return this.sign(`c|${JSON.stringify([action, expiresAt, approval])}`);
   }
 
-  confirmationOf(state: string): { action: string; expiresAt: number } | null {
+  confirmationOf(state: string): { action: string; expiresAt: number; approval: string } | null {
     const payload = this.open(state);
     if (!payload?.startsWith('c|')) return null;
-    const [action, expiresAt] = JSON.parse(payload.slice(2)) as [string, number];
-    return { action, expiresAt };
+    const [action, expiresAt, approval] = JSON.parse(payload.slice(2)) as [string, number, string?];
+    return approval ? { action, expiresAt, approval } : null;
   }
 
   /** A reference to one substitute offered for one original product, for choose_substitute. */

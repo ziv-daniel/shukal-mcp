@@ -87,7 +87,7 @@ describe('/mcp/public tools', () => {
     const others = (await toolNames(await rawPost(url, 'tools/list', {}))).filter(
       (name: string) => !PUBLIC_NAMES.includes(name),
     );
-    expect(others).toHaveLength(28);
+    expect(others).toHaveLength(29);
     const credentials: Record<string, string>[] = [{}, { authorization: `Bearer ${TOKEN}` }];
     for (const name of others)
       for (const headers of credentials) {
@@ -213,7 +213,7 @@ describe('/mcp is the same with the public path on', () => {
   it('lists the same tools and still challenges a call without a token', async () => {
     const { url } = await serve();
     const names = await toolNames(await rawPost(url, 'tools/list', {}));
-    expect(names).toHaveLength(29);
+    expect(names).toHaveLength(30);
     expect(names).not.toContain('find_product_prices');
     const refused = await rawPost(url, 'tools/call', call('list_lists'));
     expect(refused.status).toBe(401);
