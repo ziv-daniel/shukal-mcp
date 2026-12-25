@@ -1,4 +1,5 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
+import { z } from 'zod';
 import { ShukalApiError, ShukalUnavailableError } from './shukal-api.js';
 
 /** A refusal decided by this server before any Shukal API call (missing confirmation, unknown reference, ...). */
@@ -26,9 +27,6 @@ const GUIDANCE: Record<string, string> = {
   UNTRUSTED_CLIENT:
     'Shukal could not place this connection. Through the hosted server every tool, search included, needs the ' +
     'user\'s sign-in. Tell the user to reconnect Shukal in their AI assistant. Do not retry.',
-  INSUFFICIENT_SCOPE:
-    'The user did not grant this connection permission for this action (it was connected with read access only). ' +
-    'Tell the user they can reconnect Shukal in their AI assistant and allow "add and edit" this time. Do not retry.',
   SHARING_NOT_APPROVED:
     'This connection was approved before sharing existed. Tell the user to disconnect and reconnect Shukal in their AI ' +
     'assistant, then ask again. Do not retry.',
@@ -64,6 +62,34 @@ const GUIDANCE: Record<string, string> = {
   UNKNOWN_PRODUCT: 'That product is not in the Shukal catalogue. Search again with search_products.',
 };
 
+/** What each permission of a connection opens, in words the assistant can pass on to the user. */
+const PERMISSIONS: Record<string, string> = {
+  lists: 'see their lists',
+  write: 'add to and edit their lists',
+  invite: 'invite people to their account',
+  area: 'use prices in their area',
+  history: 'see their recent products and earlier price checks',
+};
+const missingSchema = z.object({ missing: z.array(z.string()) });
+
+/** A refusal for a permission the user did not give: which one, where they give it, and no guess in its place. */
+function permissionGuidance(details: unknown): string {
+  const { data } = missingSchema.safeParse(details);
+  const named = (data?.missing ?? []).flatMap(name => PERMISSIONS[name] ?? []);
+  const what = named.length > 0 ? `to ${named.join(' and to ')}` : 'for this action';
+  const guess = data?.missing.includes('area') ? ' Never guess prices, stores or distances instead.' : '';
+  return (
+    `The user did not allow this assistant ${what}. Say so in one sentence, and that they can allow it in the Shukal ` +
+    `account, under "חיבור עוזר AI", or by connecting Shukal again in their AI assistant.${guess} Do not retry until ` +
+    'they say they did.'
+  );
+}
+
+const guidanceFor = (error: ShukalApiError): string | undefined => {
+  if (error.code === 'INSUFFICIENT_SCOPE') return permissionGuidance(error.details);
+  return GUIDANCE[error.code] ?? (error.status >= 500 ? 'Shukal had a temporary problem.' : undefined);
+};
+
 /** Anything shaped like a Shukal token is cut out of an error, even if an upstream message ever echoed one. */
 const redact = (value: string) => value.replace(/(spat|soat)_[A-Za-z0-9_-]+/gu, '$1_[redacted]');
 const text = (value: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: redact(value) }] });
@@ -83,7 +109,7 @@ export function toToolError(error: unknown): CallToolResult {
       status: error.status,
       code: error.code,
       shukalMessage: error.apiMessage || undefined,
-      guidance: GUIDANCE[error.code] ?? (error.status >= 500 ? 'Shukal had a temporary problem.' : undefined),
+      guidance: guidanceFor(error),
       retryAfterSeconds: error.retryAfterSeconds ?? undefined,
       details: safeDetails(error.details),
     };

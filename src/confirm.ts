@@ -83,7 +83,16 @@ export function personConfirms(
     if (reask) logConfirm(seen, `reason=${reask}`);
     else {
       if (acceptedContent(responses, KEY, answer)) return null;
-      if (inputResponse(responses, KEY).kind === 'elicit') {
+      const reply = inputResponse(responses, KEY);
+      if (reply.kind === 'elicit' && reply.action === 'cancel') {
+        refuse('cancelled');
+        throw new ToolRefusal(
+          'NOT_ANSWERED',
+          'The user closed the question without answering. Nothing was changed. Ask whether they still want this ' +
+            'before calling the tool again.',
+        );
+      }
+      if (reply.kind === 'elicit') {
         refuse('declined');
         throw new ToolRefusal('DECLINED', 'The user did not confirm. Nothing was changed.');
       }
@@ -94,10 +103,10 @@ export function personConfirms(
     inputRequests: {
       [KEY]: inputRequired.elicit({
         message,
+        // The box is not `required`: a client may hold back an answer that leaves it unticked, and that is an answer too.
         requestedSchema: {
           type: 'object',
           properties: { confirm: { type: 'boolean', title: 'Yes, do it', default: false } },
-          required: ['confirm'],
         },
       }),
     },

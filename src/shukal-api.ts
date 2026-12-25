@@ -340,10 +340,19 @@ export const conceptsSchema = z.object({ concepts: z.array(conceptSchema) });
 export const oneConceptSchema = z.object({ concept: conceptSchema });
 export const recentItemsSchema = productsSchema.extend({ concepts: z.array(conceptSchema).default([]) });
 
-/** GET /v1/settings. The saved point, street and house number are not read: they never enter this server's answers. */
+/**
+ * GET /v1/settings. Shukal sends the street and house number only to a connection whose user ticked them. The saved point
+ * and label are never passed on.
+ */
 export const settingsSchema = z.object({
   area: z
-    .object({ label: z.string(), radiusKm: z.number().optional(), cityIds: z.array(z.string()).optional() })
+    .object({
+      label: z.string(),
+      radiusKm: z.number().optional(),
+      cityIds: z.array(z.string()).optional(),
+      street: z.string().optional(),
+      houseNumber: z.string().optional(),
+    })
     .nullable(),
   /** Empty means every chain. */
   chainIds: z.array(z.string()),

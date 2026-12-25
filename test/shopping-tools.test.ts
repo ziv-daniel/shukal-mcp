@@ -115,7 +115,7 @@ describe('list_recent_items', () => {
 
 describe('get_shopping_settings', () => {
   const ADDRESS = { street: 'הרצל', houseNumber: '17' };
-  const area = { cityId: '1', label: 'הרצל 17, אשקלון', latitude: 31.66, longitude: 34.57, radiusKm: 10, ...ADDRESS };
+  const area = { cityId: '1', label: 'אשקלון', radiusKm: 10 };
   const chains = [{ id: 'a', name: 'רשת א' }, { id: 'b', name: 'רשת ב' }];
   const routes = (settings: Record<string, unknown> = {}) => ({
     'GET /v1/settings': body({ streetSearch: true, area, chainIds: ['b'], noChains: false, chains, ...settings }),
@@ -125,7 +125,7 @@ describe('get_shopping_settings', () => {
     }),
   });
 
-  it('returns the city, radius, chosen chains and marked clubs, and never the address', async () => {
+  it('returns the city, radius, chosen chains and marked clubs', async () => {
     const { call } = await setup(routes());
     const result = await call('get_shopping_settings');
     expect(data(result)).toEqual({
@@ -135,8 +135,14 @@ describe('get_shopping_settings', () => {
       chains: ['רשת ב'],
       clubs: ['רשת א'],
     });
-    for (const secret of [ADDRESS.street, ADDRESS.houseNumber, '31.66', '34.57'])
-      expect(JSON.stringify(result)).not.toContain(secret);
+  });
+
+  it('passes on the street and house number Shukal sends, and never the point or the saved label', async () => {
+    const saved = { ...area, ...ADDRESS, label: 'הבית של סבתא, אשקלון', latitude: 31.66, longitude: 34.57 };
+    const { call } = await setup(routes({ area: saved }));
+    const result = await call('get_shopping_settings');
+    expect(data(result)).toMatchObject({ area: { city: 'אשקלון', ...ADDRESS } });
+    for (const secret of ['סבתא', '31.66', '34.57']) expect(JSON.stringify(result)).not.toContain(secret);
   });
 
   it('reads an empty choice as every chain, and tells it apart from no chain', async () => {
@@ -148,11 +154,11 @@ describe('get_shopping_settings', () => {
   });
 
   it('keeps the address out of a price check too', async () => {
-    const priced = priceCheck({ area: { label: area.label, radiusKm: 10 } });
+    const priced = priceCheck({ area: { label: 'הרצל 17, אשקלון', radiusKm: 10 } });
     const { call } = await setup({ 'GET /v1/products/gtin%3A1/prices': body(priced) });
     const result = await call('check_product_price', { productId: 'gtin:1' });
     expect(data(result).area).toEqual({ city: 'אשקלון', radiusKm: 10 });
-    expect(JSON.stringify(result)).not.toContain(area.label);
+    expect(JSON.stringify(result)).not.toContain('הרצל 17');
   });
 });
 

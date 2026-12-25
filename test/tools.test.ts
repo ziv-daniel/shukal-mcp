@@ -41,7 +41,7 @@ async function raw(routes: Record<string, Route>) {
   return {
     calls: server.api.calls,
     ask: send,
-    answer: (params: Record<string, unknown>, requestState: string, action: 'accept' | 'decline') =>
+    answer: (params: Record<string, unknown>, requestState: string, action: 'accept' | 'decline' | 'cancel') =>
       send({
         ...params,
         requestState,
@@ -232,6 +232,8 @@ describe('bulk removal', () => {
     const first = await server.ask(params);
     const declined = await server.answer(params, first.requestState, 'decline');
     expect(JSON.stringify(declined)).toContain('DECLINED');
+    const closed = await server.answer(params, first.requestState, 'cancel');
+    expect(JSON.stringify(closed)).toContain('NOT_ANSWERED');
     expect(server.calls.some(c => c.method === 'PATCH')).toBe(false);
   });
 
@@ -497,8 +499,28 @@ describe('errors', () => {
     const result = await call(client, 'create_list', { name: 'קניות לשבת' });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('INSUFFICIENT_SCOPE');
-    expect(textOf(result)).toMatch(/did not grant/u);
-    expect(textOf(result)).toMatch(/add and edit/u);
+    expect(textOf(result)).toMatch(/did not allow this assistant for this action/u);
+  });
+
+  it('names every missing permission, and forbids guessing prices without the area', async () => {
+    const { client } = await setup({
+      [`GET /v1/lists/${LIST_ID}`]: () => ({ body: { list: list([line('p1')]) } }),
+      'POST /v1/comparisons': () => ({
+        status: 403,
+        body: { error: { code: 'INSUFFICIENT_SCOPE', message: 'x', details: { missing: ['area', 'later-one'] } } },
+      }),
+      'GET /v1/recent': () => ({
+        status: 403,
+        body: { error: { code: 'INSUFFICIENT_SCOPE', message: 'x', details: { missing: ['history'] } } },
+      }),
+    });
+    const compared = textOf(await call(client, 'compare_prices', { listId: LIST_ID, confirmQuotaUse: true }));
+    expect(compared).toContain('did not allow this assistant to use prices in their area');
+    expect(compared).toContain('Never guess prices');
+    expect(compared).toContain('חיבור עוזר AI');
+    const recent = textOf(await call(client, 'list_recent_items'));
+    expect(recent).toContain('to see their recent products and earlier price checks');
+    expect(recent).not.toContain('guess');
   });
 
   it('never echoes an OAuth access token from an error', async () => {

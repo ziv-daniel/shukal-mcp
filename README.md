@@ -80,8 +80,10 @@ Set `AUTHORIZATION_SERVER_URL` only once Shukal's consent screen is live. Then:
   If Shukal answers `401`, the request gets the same challenge with `error="invalid_token"`, so the client refreshes
   the token; any other answer serves the request. Personal access tokens (`spat_`) are never pre-checked.
 
-A tool that needs a scope the user did not grant answers `INSUFFICIENT_SCOPE`; the model is told to ask the user to
-reconnect with "add and edit" allowed. With OAuth on, `get_usage_guide` and every other request need sign-in
+The user chooses what an assistant may do, permission by permission. A tool that needs one they did not give answers
+`INSUFFICIENT_SCOPE` as a tool error that names it, and the model is told to say so and where to allow it. This is on
+purpose not an HTTP 403 at `/mcp`: some clients open a new approval window for each one, which would ask the user again
+about something they just turned off. With OAuth on, `get_usage_guide` and every other request need sign-in
 first; the pre-check waits at most 3 s and then serves the request. Unset, nothing above happens and a client that tries OAuth discovery finds no
 authorization server, so configure the header instead.
 
@@ -162,8 +164,9 @@ Rules the server enforces, not only describes:
   server's search, browse, recent and substitute tools (HMAC-signed; see [docs/PROTOCOL-NOTES.md](docs/PROTOCOL-NOTES.md)).
 - **No silent substitution.** A substitute is saved only by `choose_substitute` with a reference for that exact original
   product; comparison results show which lines a saved substitute priced.
-- **No address.** Shukal's label of a saved address is "street number, city"; `get_shopping_settings` and
-  `check_product_price` return the city only, never the street, the house number or coordinates.
+- **The address is the user's choice.** `get_shopping_settings` returns the street and house number only when Shukal sends
+  them, which it does only for a connection whose user ticked them. Every other tool returns the city only, and no tool
+  returns coordinates or the saved label.
 - **Conflicts.** Item changes are sent as line-level before/after changes; if the list changed elsewhere, the server
   re-reads it and applies the user's change once more, never overwriting other changes blindly.
 
