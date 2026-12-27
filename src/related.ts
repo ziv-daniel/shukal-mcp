@@ -90,38 +90,62 @@ export function withRelated(tool: string, result: CallToolResult): { result: Cal
   return { result: { ...result, structuredContent, content: [{ type: 'text', text }] }, related };
 }
 
-export type OwnSuggestions = { take: () => RelatedFeature | undefined; remember: (related: RelatedFeature) => void };
+/** What the tools of one request need of their connection's suggestions. */
+export type OwnSuggestions = {
+  remember: (related: RelatedFeature) => void;
+  /** The feature named last, given once: Shukal counts it as named. */
+  named: () => RelatedFeature | undefined;
+  /** The id of the feature this tool was named as, given once: Shukal counts it as used. */
+  followed: (tool: string) => string | undefined;
+};
 
 /** How long a call counts as following the feature an earlier answer named. */
 const FOLLOWED_WITHIN_MS = 30 * 60_000;
-/** More connections than this at once: the oldest is forgotten first. */
+/** More connections than this at once: the one that was quiet longest is forgotten first. */
 const REMEMBERED = 5000;
 
+type Open = { id: string; at: number };
+type Kept = { unreported?: RelatedFeature; open: Map<string, Open> };
+
 /**
- * The last feature named to each connection, in this process's memory only, under the hash of its token. The next call
- * tells Shukal which one it was, so that Shukal knows which suggestions are used; what was asked is never kept.
+ * The features named to each connection, in this process's memory only, under the hash of its token. Shukal is told of
+ * each twice at most: that it was named, and the first call of its tool, however many other calls came between. What was
+ * asked is never kept.
  */
 export class Suggestions {
-  private readonly last = new Map<string, { related: RelatedFeature; at: number }>();
+  private readonly kept = new Map<string, Kept>();
   constructor(private readonly now: () => number = Date.now) {}
 
-  remember(token: string, related: RelatedFeature): void {
-    const key = tokenKey(token);
-    this.last.delete(key);
-    this.last.set(key, { related, at: this.now() });
-    if (this.last.size > REMEMBERED) this.last.delete(this.last.keys().next().value!);
-  }
-
-  /** What the tools of one request need: the connection's own suggestions. */
   of(token: string | undefined): OwnSuggestions | undefined {
-    return token ? { take: () => this.take(token), remember: related => this.remember(token, related) } : undefined;
+    if (!token) return undefined;
+    const key = tokenKey(token);
+    return {
+      remember: related => this.remember(key, related),
+      named: () => this.named(key),
+      followed: tool => this.followed(key, tool),
+    };
   }
 
-  /** The feature named last, once: the call after it is the one that did or did not follow it. */
-  take(token: string): RelatedFeature | undefined {
-    const key = tokenKey(token);
-    const found = this.last.get(key);
-    this.last.delete(key);
-    return found && this.now() - found.at <= FOLLOWED_WITHIN_MS ? found.related : undefined;
+  private remember(key: string, related: RelatedFeature): void {
+    const kept = this.kept.get(key) ?? { open: new Map<string, Open>() };
+    kept.unreported = related;
+    kept.open.set(related.tool, { id: related.id, at: this.now() });
+    this.kept.delete(key);
+    this.kept.set(key, kept);
+    if (this.kept.size > REMEMBERED) this.kept.delete(this.kept.keys().next().value!);
+  }
+
+  private named(key: string): RelatedFeature | undefined {
+    const kept = this.kept.get(key);
+    const related = kept?.unreported;
+    if (kept) kept.unreported = undefined;
+    return related;
+  }
+
+  private followed(key: string, tool: string): string | undefined {
+    const open = this.kept.get(key)?.open;
+    const found = open?.get(tool);
+    open?.delete(tool);
+    return found && this.now() - found.at <= FOLLOWED_WITHIN_MS ? found.id : undefined;
   }
 }

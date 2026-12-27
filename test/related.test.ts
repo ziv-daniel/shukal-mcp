@@ -38,22 +38,29 @@ describe('the related feature', () => {
   });
 });
 
-describe('the feature named last', () => {
-  it('is given once, to its own connection, for half an hour', () => {
-    let now = 0;
-    const suggestions = new Suggestions(() => now);
+describe('the features named to a connection', () => {
+  const related = { id: '1', tool: 'compare_prices', feature: 'x' };
+
+  it('are told once as named, and once as followed by their own tool, whatever came between', () => {
+    const suggestions = new Suggestions();
     const [one, other] = [suggestions.of('a')!, suggestions.of('b')!];
-    const related = { id: '1', tool: 'compare_prices', feature: 'x' };
     one.remember(related);
-    expect(other.take()).toBeUndefined();
-    expect([one.take(), one.take()]).toEqual([related, undefined]);
-    one.remember(related);
-    now = 30 * 60_000 + 1;
-    expect(one.take()).toBeUndefined();
+    one.remember({ ...related, id: '2', tool: 'share_list' });
+    expect([other.named(), other.followed('compare_prices')]).toEqual([undefined, undefined]);
+    expect([one.named()?.id, one.named()]).toEqual(['2', undefined]);
+    expect([one.followed('get_quota'), one.followed('compare_prices'), one.followed('compare_prices')]).toEqual([undefined, '1', undefined]);
     expect(suggestions.of(undefined)).toBeUndefined();
   });
 
-  it('is told to Shukal with the next tool, only beside the secret', async () => {
+  it('are followed for half an hour', () => {
+    let now = 0;
+    const one = new Suggestions(() => now).of('a')!;
+    one.remember(related);
+    now = 30 * 60_000 + 1;
+    expect(one.followed('compare_prices')).toBeUndefined();
+  });
+
+  it('reach Shukal with the call that follows, past the guide and the quota, only beside the secret', async () => {
     const server = await startServer(reads, { SHUKAL_FORWARD_SECRET: SECRET, AUTHORIZATION_SERVER_URL: 'https://shukal.test' });
     close = server.close;
     const proxy = { [FORWARD_SECRET_HEADER]: SECRET, [CLIENT_IP_HEADER]: '203.0.113.7' };
@@ -61,9 +68,17 @@ describe('the feature named last', () => {
     const { structuredContent } = await client.callTool({ name: 'get_list', arguments: { listId: LIST_ID } });
     const { relatedFeature, viewOnShukal } = structuredContent as any;
     expect([relatedFeature.tool, typeof relatedFeature.feature, typeof viewOnShukal]).toEqual(['compare_prices', 'string', 'string']);
+    // Sends no request, so nothing is lost with it.
+    await client.callTool({ name: 'get_usage_guide', arguments: {} });
     await client.callTool({ name: 'get_quota', arguments: {} });
-    const sent = server.api.calls.map(call => [call.headers.get('x-shukal-tool'), call.headers.get('x-shukal-suggestion')]);
-    expect(sent).toEqual([['get_list', null], ['get_quota', `${relatedFeature.id} compare_prices`]]);
+    await client.callTool({ name: 'compare_prices', arguments: { listId: LIST_ID, confirmQuotaUse: true } });
+    const sent = server.api.calls.map(call =>
+      ['x-shukal-tool', 'x-shukal-suggestion', 'x-shukal-followed'].map(name => call.headers.get(name)),
+    );
+    expect(sent.slice(0, 2)).toEqual([['get_list', null, null], ['get_quota', `${relatedFeature.id} compare_prices`, null]]);
+    const compared = sent.slice(2);
+    expect(compared.every(([tool]) => tool === 'compare_prices')).toBe(true);
+    expect(compared.flatMap(([, , followed]) => followed ?? [])).toEqual([relatedFeature.id]);
     await close();
     const bare = await startServer(reads);
     close = bare.close;

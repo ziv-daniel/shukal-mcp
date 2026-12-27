@@ -227,7 +227,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
     register(name, { ...config, annotations: ANNOTATIONS[name] }, async (args: z.infer<S>, ctx: ConfirmContext) => {
       if (!PUBLIC_TOOLS.has(name) && !api.hasToken)
         return { isError: true, content: [{ type: 'text', text: `AUTH_REQUIRED: ${AUTH_REQUIRED_MESSAGE}` }] };
-      api.calling(name, deps.suggestions?.take());
+      api.calling(name, deps.suggestions);
       try {
         const answer = await run(args, ctx);
         if (!('content' in answer)) return answer;

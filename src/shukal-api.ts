@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { OwnSuggestions } from './related.js';
 
 /** The Shukal API's error envelope: `{error:{code,message,details?}}`. */
 const errorEnvelope = z.object({
@@ -27,9 +28,13 @@ export class ShukalUnavailableError extends Error {
 
 /** Shows Shukal that the call comes from its own MCP server; the headers below count only beside it. */
 export const FORWARD_SECRET_HEADER = 'x-shukal-forward-secret';
-/** The tool behind the call, and `<id> <tool>` of the related feature the connection's last answer named. */
+/**
+ * The tool behind the call, `<id> <tool>` of the related feature the connection's last answer named, and the id of the
+ * one this tool follows. The last two go out once, with the first request after it.
+ */
 const TOOL_HEADER = 'x-shukal-tool';
 const SUGGESTION_HEADER = 'x-shukal-suggestion';
+const FOLLOWED_HEADER = 'x-shukal-followed';
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -61,13 +66,24 @@ function retryAfter(response: Response): number | null {
 
 /** A thin Shukal API client. One instance per MCP request; nothing is cached or logged. */
 export class ShukalApi {
-  private tool: Record<string, string> = {};
+  private use?: { tool: string; suggestions?: OwnSuggestions };
   constructor(private readonly options: ShukalApiOptions) {}
 
-  /** Names the tool behind the calls that follow, and the feature named before it; only Shukal's own server may. */
-  calling(tool: string, suggested?: { id: string; tool: string }): void {
-    if (!this.options.forwardHeaders?.[FORWARD_SECRET_HEADER]) return;
-    this.tool = { [TOOL_HEADER]: tool, ...(suggested && { [SUGGESTION_HEADER]: `${suggested.id} ${suggested.tool}` }) };
+  /** Names the tool behind the requests that follow. */
+  calling(tool: string, suggestions?: OwnSuggestions): void {
+    this.use = { tool, suggestions };
+  }
+
+  /** Only Shukal's own server says what a request is part of. A tool that sends none leaves its suggestion for the next. */
+  private useHeaders(): Record<string, string> {
+    if (!this.use || !this.options.forwardHeaders?.[FORWARD_SECRET_HEADER]) return {};
+    const { tool, suggestions } = this.use;
+    const [named, followed] = [suggestions?.named(), suggestions?.followed(tool)];
+    return {
+      [TOOL_HEADER]: tool,
+      ...(named && { [SUGGESTION_HEADER]: `${named.id} ${named.tool}` }),
+      ...(followed && { [FOLLOWED_HEADER]: followed }),
+    };
   }
 
   get hasToken(): boolean {
@@ -135,7 +151,7 @@ export class ShukalApi {
       accept: 'application/json',
       'user-agent': this.options.userAgent,
       ...this.options.forwardHeaders,
-      ...this.tool,
+      ...this.useHeaders(),
       ...call.headers,
     };
     if (this.options.token) headers.authorization = `Bearer ${this.options.token}`;
