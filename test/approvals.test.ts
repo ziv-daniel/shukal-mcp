@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CLIENT_IP_HEADER, FORWARD_SECRET_HEADER } from '../src/http.js';
-import { list, LIST_ID, rawPost, startServer, TOKEN, type Call, type Reply, type Route } from './helpers.js';
+import { CLIENT_IP_HEADER } from '../src/http.js';
+import { FORWARD_SECRET_HEADER } from '../src/shukal-api.js';
+import { dataOf, list, LIST_ID, rawPost, startServer, TOKEN, type Call, type Reply, type Route } from './helpers.js';
 
 const ASSISTANT = `soat_${'A'.repeat(43)}`;
 const SECRET = 'synthetic-forward-secret-'.repeat(2);
@@ -51,7 +52,7 @@ describe('invite_person', () => {
     expect(first.inputRequests.confirm.params.message).toContain(EMAIL);
     expect(server.approvals()).toEqual([]);
     const done = await server.accept(invite(), first.requestState);
-    expect(done.structuredContent).toEqual({ email: EMAIL });
+    expect(dataOf(done)).toEqual({ email: EMAIL });
     expect(server.approvals()).toHaveLength(1);
     expect(server.calls.at(-1)?.body).toEqual({ email: EMAIL });
   });
@@ -77,7 +78,7 @@ describe('invite_person', () => {
     const server = await assistant(inviteRoutes());
     const { requestState } = await server.send(invite({}));
     const done = await server.accept(invite({}), requestState);
-    expect(done.structuredContent).toEqual({ url: LINK });
+    expect(dataOf(done)).toEqual({ url: LINK });
     expect(server.calls.at(-1)?.body).toEqual({ shareListId: null });
   });
 
@@ -108,7 +109,7 @@ describe('delete_list by an assistant', () => {
     const server = await assistant({ ...listRoute, [`DELETE /v1/lists/${LIST_ID}`]: approvedOnly({ body: { ok: true } }) });
     const { requestState } = await server.send(remove);
     expect(server.approvals()).toEqual([]);
-    expect((await server.accept(remove, requestState)).structuredContent).toEqual({ deleted: true, listId: LIST_ID });
+    expect(dataOf(await server.accept(remove, requestState))).toEqual({ deleted: true, listId: LIST_ID });
     expect(server.approvals()).toHaveLength(1);
   });
 

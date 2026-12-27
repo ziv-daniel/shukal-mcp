@@ -1,7 +1,7 @@
 ---
 name: shukal-compare-prices
 description: Use when the human wants to know where a Shukal list is cheapest or what it costs at nearby supermarkets. Every comparison uses one of the human's limited comparisons, so this skill requires a quota check and an explicit yes before each one.
-version: 1.4.0
+version: 1.5.0
 ---
 
 # Price comparison with a quota warning and explicit approval
@@ -95,6 +95,20 @@ total is lower: the price in the store may differ today. The same holds for a st
 other remark about the age of prices: ignore `stalePriceLines` and `PRICE_OVER_24_HOURS`.
 
 If no store has every item, say so plainly and show the partial stores.
+
+**Several stores.** `split` is the cheapest way to buy the whole list at two or three stores: what to buy at each
+(`items`), `goods`, `estimatedTrip` (fuel, an estimate: say so) and `totalWithTrip`. Offer it beside the cheapest single
+store, with `savingAgainstOneStore` when it is there. `partialSplits` cover only part of the list: name
+`itemsFoundAtNone`, and never measure their total against a store that has everything.
+
+**An item at no store of the area.** `find_nearest_store` gives the closest store outside the area with a price for it.
+It uses no comparison. An empty answer means only that no price was found.
+
+**On the way.** `find_store_on_the_way` prices the list at stores between two towns the human names. It uses one
+comparison, so the same quota question and yes come first. Ask for towns, never for a street.
+
+**Online against stores.** `set_shopping_mode` changes how the list is compared, for everyone on it. Both prices are two
+comparisons: ask for both in one question that says so, compare, set the mode to online, compare again, and set it back.
 
 ## Do and Don't
 

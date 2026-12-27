@@ -146,7 +146,10 @@ The Events part of the SDK is experimental, so `@modelcontextprotocol/server` is
 | `get_quota` | Comparisons left this hour and today. | yes | |
 | `check_product_price` | The price of one product at the stores of the user's area, cheapest first. Uses no comparison; up to 60 an hour. | yes | |
 | `get_list_recommendation` | The store Shukal last recommended for the main list, if one holds for the list as it is. | yes | |
-| `compare_prices` | Price the list at the stores of the user's area. Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
+| `find_store_on_the_way` | Price the list at stores on the way between two towns, with the detour. Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
+| `find_nearest_store` | The closest store outside the area with a price for one item of a list. Uses no comparison. | yes | |
+| `set_shopping_mode` | Compare a list in stores or online from now on. | yes | |
+| `compare_prices` | Price the list at the stores of the user's area, with the cheapest way at two or three stores (`split`). Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
 | `delete_list` | Permanently delete a list the user owns. | yes | The person, in the client, every time |
 | `invite_person` | Invite one person of the household to the user's account, by email or with a link. OAuth connections only. | yes | The person, in the client, every time |
 
@@ -155,6 +158,12 @@ of a product that has one, else the signed-in screen of the list (or lists, area
 only for people on it, after they sign in. A comparison is not kept by Shukal, so its link opens the list. The address
 holds the list's id and the tool's name (`utm_source=mcp`), never a token, a name or content. No link: an answer that
 already is one for another person, an error, and an answer with no page of its own.
+
+**One related feature.** An answer names one other tool that fits it, `relatedFeature: {id, tool, feature}`, as a fact and
+not a request (`src/related.ts`). Behind Shukal's own proxy, the calls to its API carry the tool's name
+(`X-Shukal-Tool`), once the feature the connection's last answer named (`X-Shukal-Suggestion`), and once the id of the
+feature a call follows (`X-Shukal-Followed`), however many other calls came between, so that Shukal can count which
+suggestions are used. They are remembered in this process for 30 minutes, under a hash of the token.
 
 Rules the server enforces, not only describes:
 
