@@ -1,6 +1,6 @@
 import type { Client } from '@modelcontextprotocol/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
+import { dataOf,
   connect, list, LIST_ID, PRICE_CHECKS, priceCheck, product, rawPost, startServer, storedLine, strictList, textOf, TOKEN, UNIFIED_ID,
   unifiedStoredLine, type Route,
 } from './helpers.js';
@@ -21,7 +21,7 @@ async function setup(routes: Record<string, Route>) {
   };
   return { call, ask, calls: server.api.calls };
 }
-const data = (result: Awaited<ReturnType<Client['callTool']>>) => result.structuredContent as any;
+const data = (result: Awaited<ReturnType<Client['callTool']>>) => dataOf(result);
 const body = (reply: unknown): Route => () => ({ body: reply });
 const failing = (status: number, code: string): Route => () => ({ status, body: { error: { code, message: 'x' } } });
 

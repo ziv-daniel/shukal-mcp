@@ -156,6 +156,11 @@ only for people on it, after they sign in. A comparison is not kept by Shukal, s
 holds the list's id and the tool's name (`utm_source=mcp`), never a token, a name or content. No link: an answer that
 already is one for another person, an error, and an answer with no page of its own.
 
+**One related feature.** An answer names one other tool that fits it, `relatedFeature: {id, tool, feature}`, as a fact and
+not a request (`src/related.ts`). Behind Shukal's own proxy, the calls to its API carry the tool's name
+(`X-Shukal-Tool`) and, once, the feature the connection's last answer named (`X-Shukal-Suggestion`), so that Shukal can
+count which suggestions are used. It is remembered in this process for 30 minutes, under a hash of the token.
+
 Rules the server enforces, not only describes:
 
 - **Quota.** `compare_prices` refuses to run unless `confirmQuotaUse` is `true` (schema-enforced). The model is told to

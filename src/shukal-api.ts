@@ -25,6 +25,12 @@ export class ShukalUnavailableError extends Error {
   }
 }
 
+/** Shows Shukal that the call comes from its own MCP server; the headers below count only beside it. */
+export const FORWARD_SECRET_HEADER = 'x-shukal-forward-secret';
+/** The tool behind the call, and `<id> <tool>` of the related feature the connection's last answer named. */
+const TOOL_HEADER = 'x-shukal-tool';
+const SUGGESTION_HEADER = 'x-shukal-suggestion';
+
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 export interface ShukalApiOptions {
@@ -55,7 +61,14 @@ function retryAfter(response: Response): number | null {
 
 /** A thin Shukal API client. One instance per MCP request; nothing is cached or logged. */
 export class ShukalApi {
+  private tool: Record<string, string> = {};
   constructor(private readonly options: ShukalApiOptions) {}
+
+  /** Names the tool behind the calls that follow, and the feature named before it; only Shukal's own server may. */
+  calling(tool: string, suggested?: { id: string; tool: string }): void {
+    if (!this.options.forwardHeaders?.[FORWARD_SECRET_HEADER]) return;
+    this.tool = { [TOOL_HEADER]: tool, ...(suggested && { [SUGGESTION_HEADER]: `${suggested.id} ${suggested.tool}` }) };
+  }
 
   get hasToken(): boolean {
     return this.options.token !== undefined;
@@ -122,6 +135,7 @@ export class ShukalApi {
       accept: 'application/json',
       'user-agent': this.options.userAgent,
       ...this.options.forwardHeaders,
+      ...this.tool,
       ...call.headers,
     };
     if (this.options.token) headers.authorization = `Bearer ${this.options.token}`;

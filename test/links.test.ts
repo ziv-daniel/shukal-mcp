@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { siteLinks, withLink } from '../src/links.js';
-import { connect, LIST_ID, list, product, startServer, storedLine, TOKEN, type Route } from './helpers.js';
+import { connect, dataOf, LIST_ID, list, product, startServer, storedLine, TOKEN, type Route } from './helpers.js';
 
 const SITE = 'https://shukal.test';
 const PAGE = '/p/canon-0123456789abcdef0123456789abcdef';
@@ -16,7 +16,7 @@ async function call(routes: Record<string, Route>, name: string, args = {}, env 
   close = server.close;
   const client = await connect(server.url, TOKEN);
   const result = await client.callTool({ name, arguments: args });
-  return { result, data: result.structuredContent as any };
+  return { result, data: dataOf(result) };
 }
 const readsList = { [`GET /v1/lists/${LIST_ID}`]: () => ({ body: { list: list([storedLine('p1')]) } }) };
 
@@ -26,7 +26,7 @@ describe('the link of an answer', () => {
     expect(data.viewOnShukal).toBe(listLink('get_list'));
     const [summary, json] = (result.content as { text: string }[])[0].text.split('\n');
     expect(summary).toContain('קניות לשבת');
-    expect(JSON.parse(json)).toEqual(data);
+    expect(JSON.parse(json)).toEqual(result.structuredContent);
     expect(data.viewOnShukal).not.toContain(encodeURIComponent('קניות'));
     expect(data.viewOnShukal).not.toContain(TOKEN);
   });

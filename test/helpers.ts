@@ -44,12 +44,12 @@ export async function startServer(routes: Record<string, Route>, env: Record<str
 }
 
 /** An official SDK client pinned to the 2026-07-28 revision (server/discover, no initialize). */
-export async function connect(url: URL, token?: string) {
+export async function connect(url: URL, token?: string, extra: Record<string, string> = {}) {
   const client = new Client(
     { name: 'test-client', version: '1.0.0' },
     { versionNegotiation: { mode: { pin: '2026-07-28' } } },
   );
-  const headers = token ? { authorization: `Bearer ${token}` } : undefined;
+  const headers = { ...(token && { authorization: `Bearer ${token}` }), ...extra };
   await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }));
   return client;
 }
@@ -75,6 +75,12 @@ export const list = (items: unknown[] = [], extra: Record<string, unknown> = {})
 });
 
 export const line = (productId: string, quantity = 1) => ({ productId, quantity, completed: false });
+
+/** The data of a tool's answer without the related feature every answer names (test/related.test.ts). */
+export function dataOf(result: { structuredContent?: unknown }): any {
+  const { relatedFeature: _related, ...data } = (result.structuredContent ?? {}) as Record<string, unknown>;
+  return data;
+}
 
 /** The text of a tool result. */
 export const textOf = (result: unknown) =>

@@ -8,7 +8,8 @@ import { siteLinks } from './links.js';
 import { createPublicServer } from './public-tools.js';
 import { RateLimiter, tokenKey } from './rate-limit.js';
 import { RefSigner } from './refs.js';
-import { ShukalApi, type FetchLike } from './shukal-api.js';
+import { Suggestions } from './related.js';
+import { FORWARD_SECRET_HEADER, ShukalApi, type FetchLike } from './shukal-api.js';
 import { createShukalServer, PUBLIC_TOOLS, SERVER_NAME, SERVER_VERSION } from './tools.js';
 
 export const MCP_PATH = '/mcp';
@@ -67,7 +68,6 @@ function challenge(res: ServerResponse, config: Config, req: IncomingMessage, er
 }
 
 /** Headers of the forwarding contract with the operator's front proxy and the Shukal API (one shared secret). */
-export const FORWARD_SECRET_HEADER = 'x-shukal-forward-secret';
 export const CLIENT_IP_HEADER = 'x-shukal-client-ip';
 
 const sameSecret = (given: string, expected: string) => {
@@ -107,6 +107,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
   const refs = new RefSigner(config.refSecret);
   const limiter = new RateLimiter();
   // Shukal's own origin is its sign-in's: the site and the authorization server are one.
+  const suggestions = new Suggestions();
   const links = siteLinks(config.authorizationServer);
   const apiFor = (token: string | undefined, forward: Record<string, string>) =>
     new ShukalApi({
@@ -128,6 +129,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
         confirmRefs: RefSigner.forToken(authInfo?.token ?? '', config.forwardSecret),
         compareTimeoutMs: config.compareTimeoutMs,
         links,
+        suggestions: suggestions.of(authInfo?.token || undefined),
       }),
     MAX_BODY,
   );
