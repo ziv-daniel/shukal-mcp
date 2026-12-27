@@ -17,6 +17,8 @@ const FEATURES = {
   create_list: 'Shukal can open a new shopping list.',
   duplicate_list: 'Shukal can copy a list for the next trip, with every item back to buy.',
   find_substitutes: 'Shukal can show what a store sells in place of a product it lacks.',
+  find_nearest_store: 'Shukal can find the closest store outside the area that has a price for a missing item.',
+  find_store_on_the_way: 'Shukal can price the list at stores on the way between two towns.',
   finish_shopping: 'Shukal can close the trip, so that bought items leave the list and missing ones stay.',
   get_list_recommendation: 'Shukal can show the store it last recommended for the main list, without using a comparison.',
   list_price_checks: 'Shukal keeps the price checks the user made in the app in the last 90 days.',
@@ -24,6 +26,7 @@ const FEATURES = {
   list_shared_changes: 'Shukal can tell what other people changed on the user\'s shared lists in the last week.',
   mark_items: 'Shukal can mark items as bought or missing during the trip.',
   search_all_brands: 'Shukal can add an item of any brand, priced at each store by whichever brand fits.',
+  set_shopping_mode: 'Shukal can compare the list at online stores too.',
   share_list: 'Shukal can share a list with another person, by email or by a link.',
 } as const;
 type Feature = keyof typeof FEATURES;
@@ -67,7 +70,10 @@ const AFTER: Readonly<Record<string, (data: Data) => Feature>> = {
   get_quota: () => 'check_product_price',
   check_product_price: () => 'list_price_checks',
   get_list_recommendation: () => 'compare_prices',
-  compare_prices: data => (lacksProducts(data) ? 'find_substitutes' : 'share_list'),
+  compare_prices: data => (lacksProducts(data) ? 'find_substitutes' : 'find_store_on_the_way'),
+  find_store_on_the_way: () => 'compare_prices',
+  find_nearest_store: () => 'set_shopping_mode',
+  set_shopping_mode: () => 'compare_prices',
   delete_list: () => 'create_list',
 };
 

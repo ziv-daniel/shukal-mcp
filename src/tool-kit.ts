@@ -25,6 +25,7 @@ export const listSummary = (list: ShukalList) => ({
   canCompare: list.canCompare,
   shared: list.shared,
   locked: list.locked,
+  mode: list.mode,
   itemCount: list.items.length,
 });
 
@@ -95,6 +96,8 @@ export interface ToolKit {
     config: { title: string; description: string; inputSchema: S },
     run: (args: z.infer<S>, ctx: ConfirmContext) => Promise<CallToolResult | InputRequiredResult>,
   ) => void;
+  /** The longest a comparison may take. */
+  longTimeoutMs: number;
   readList: (id: string) => Promise<ShukalList>;
   mutate: (id: string, plan: (list: ShukalList) => Plan) => Promise<ShukalList>;
 }

@@ -213,6 +213,8 @@ export const listSchema = z.object({
   canCompare: z.boolean().default(false),
   shared: z.boolean().default(false),
   locked: z.boolean().default(false),
+  /** Compared at stores near the user, or at online stores. */
+  mode: z.enum(['in_store', 'online']).default('in_store'),
   items: z.array(listItemSchema),
 });
 export type ShukalList = z.infer<typeof listSchema>;
@@ -252,12 +254,68 @@ const storeBasketSchema = z.object({
   lines: z.array(comparisonLineSchema),
 });
 export type StoreBasket = z.infer<typeof storeBasketSchema>;
+/** A way to buy the list at several stores: `lineIndexes` count the lines of the comparison, in every store alike. */
+const splitSchema = z.object({
+  stores: z.array(z.object({ storeId: z.string(), lineIndexes: z.array(z.number().int()), goodsAgorot: z.number() })),
+  goodsAgorot: z.number(),
+  tripAgorot: z.number(),
+  netAgorot: z.number(),
+  km: z.number(),
+  minutes: z.number(),
+  saving: z.object({ savingAgorot: z.number() }).nullish(),
+  uncoveredLines: z.array(z.number().int()).default([]),
+});
+export type Split = z.infer<typeof splitSchema>;
 export const comparisonSchema = z.object({
   complete: z.array(storeBasketSchema).default([]),
   partial: z.array(storeBasketSchema).default([]),
   eligibleStoreCount: z.number().default(0),
   warnings: z.array(z.unknown()).default([]),
   noChains: z.boolean().optional(),
+  /** The cheapest way at one to three stores; without one, the most that two or three stores have. Extras: a shape of another version is left out. */
+  plan: splitSchema.optional().catch(undefined),
+  partialPlans: z.array(splitSchema).optional().catch(undefined),
+});
+export type Comparison = z.infer<typeof comparisonSchema>;
+
+const citySchema = z.object({ name: z.string(), latitude: z.number(), longitude: z.number() });
+export type City = z.infer<typeof citySchema>;
+export const citiesSchema = z.object({ cities: z.array(citySchema) });
+
+/** A stop on the way (POST and GET /v1/commute-stops): a job that is asked until it is done. */
+export const tripStartSchema = z.object({ jobId: z.uuid() });
+const tripStoreSchema = z.object({
+  storeId: z.string(),
+  storeName: z.string(),
+  chainName: z.string(),
+  address: z.string(),
+  city: z.string(),
+  distanceKm: z.number(),
+  totalAgorot: z.number().nullable(),
+  detourAgorot: z.number().nullable(),
+  oldPricesAt: z.string().optional(),
+});
+export type TripStore = z.infer<typeof tripStoreSchema>;
+export const tripJobSchema = z.object({
+  state: z.enum(['running', 'done', 'failed']),
+  result: z
+    .object({ complete: z.array(tripStoreSchema), partial: z.array(tripStoreSchema), savingAgorot: z.number().nullish() })
+    .optional(),
+  error: z.object({ code: z.string() }).optional(),
+});
+
+/** POST /v1/nearest-store: the closest store outside the area with a price for one item of a list. */
+export const nearestStoreSchema = z.object({
+  store: z
+    .object({
+      chainName: z.string(),
+      storeName: z.string(),
+      address: z.string(),
+      city: z.string(),
+      distanceKm: z.number(),
+      lineTotalAgorot: z.number(),
+    })
+    .nullable(),
 });
 
 const priceCheckPlaceSchema = z.object({
