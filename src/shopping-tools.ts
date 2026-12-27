@@ -54,7 +54,7 @@ function conceptLine(concept: Concept, size: SizePreset, packs: number) {
 }
 
 /** Browsing, settings, shopping mode and all-brands items. */
-export function registerShoppingTools({ api, refs, confirmRefs, tool, readList, mutate }: ToolKit): void {
+export function registerShoppingTools({ api, refs, confirmRefs, links, tool, readList, mutate }: ToolKit): void {
   const conceptView = (concept: Concept) => ({
     conceptRef: refs.concept(concept.conceptId),
     productId: `unified:${concept.conceptId}`,
@@ -80,7 +80,10 @@ export function registerShoppingTools({ api, refs, confirmRefs, tool, readList, 
       const query = { category: department, ...(cursor ? { cursor } : {}) };
       const { products, nextCursor } = await api.get(browseSchema, '/v1/catalogue/browse', { query });
       return ok(`${products.length} products. ${nextCursor ? 'More with nextCursor.' : 'This is the last page.'}`, {
-        products: products.map(product => productView(refs, product)),
+        products: products.map(product => ({
+          ...productView(refs, product),
+          viewOnShukal: links?.page('browse_department', product.page),
+        })),
         nextCursor,
       });
     },

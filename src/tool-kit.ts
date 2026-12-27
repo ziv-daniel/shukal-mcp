@@ -1,6 +1,7 @@
 import type { CallToolResult, InputRequiredResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { ConfirmContext } from './confirm.js';
+import type { SiteLinks } from './links.js';
 import type { RefSigner } from './refs.js';
 import type { ListItem, ShukalApi, ShukalList, ShukalProduct } from './shukal-api.js';
 
@@ -88,6 +89,7 @@ export interface ToolKit {
   api: ShukalApi;
   refs: RefSigner;
   confirmRefs: RefSigner;
+  links?: SiteLinks;
   tool: <S extends z.ZodObject>(
     name: string,
     config: { title: string; description: string; inputSchema: S },

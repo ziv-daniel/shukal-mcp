@@ -150,6 +150,12 @@ The Events part of the SDK is experimental, so `@modelcontextprotocol/server` is
 | `delete_list` | Permanently delete a list the user owns. | yes | The person, in the client, every time |
 | `invite_person` | Invite one person of the household to the user's account, by email or with a link. OAuth connections only. | yes | The person, in the client, every time |
 
+**A link to the answer on Shukal.** With `AUTHORIZATION_SERVER_URL` set, an answer carries `viewOnShukal`: the public page
+of a product that has one, else the signed-in screen of the list (or lists, area, people, account) it is about. A list opens
+only for people on it, after they sign in. A comparison is not kept by Shukal, so its link opens the list. The address
+holds the list's id and the tool's name (`utm_source=mcp`), never a token, a name or content. No link: an answer that
+already is one for another person, an error, and an answer with no page of its own.
+
 Rules the server enforces, not only describes:
 
 - **Quota.** `compare_prices` refuses to run unless `confirmQuotaUse` is `true` (schema-enforced). The model is told to

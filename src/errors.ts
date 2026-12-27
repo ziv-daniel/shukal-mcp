@@ -54,6 +54,8 @@ const GUIDANCE: Record<string, string> = {
   COMPARISON_QUOTA: 'The comparison quota is used up. Tell the user when it resets (see details). Do not retry.',
   COMPARISON_ABUSE_LIMIT: 'Too many comparisons from this network address. Tell the user to try later. Do not retry.',
   PRICE_CHECK_LIMIT: 'Too many single-product price checks this hour. Tell the user when the next one is possible (retryAt in details). Do not retry.',
+  ASSISTANT_PRICE_LIMIT: 'The user\'s price checks through AI assistants are used up for today. Tell the user shukalMessage, with the time the count starts again. Do not retry before retryAt.',
+  DAILY_PRICE_LIMIT: 'The account\'s price checks are used up for today, on the Shukal site too. Tell the user shukalMessage, with the time the count starts again. Do not retry before retryAt.',
   PRODUCT_NOT_FOUND: 'That product is not in the Shukal catalogue. Search again with search_products.',
   LIST_LOCKED: 'This list is locked for the user (over their plan\'s list allowance). It can be read in the app only.',
   LIST_OWNER_REQUIRED: 'Only the owner of the list may do this.',

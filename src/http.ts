@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { hostHeaderValidation, localhostHostValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, type AuthInfo } from '@modelcontextprotocol/server';
 import type { Config } from './config.js';
+import { siteLinks } from './links.js';
 import { createPublicServer } from './public-tools.js';
 import { RateLimiter, tokenKey } from './rate-limit.js';
 import { RefSigner } from './refs.js';
@@ -105,6 +106,8 @@ export interface AppOptions {
 export function createApp(config: Config, options: AppOptions = {}): Server {
   const refs = new RefSigner(config.refSecret);
   const limiter = new RateLimiter();
+  // Shukal's own origin is its sign-in's: the site and the authorization server are one.
+  const links = siteLinks(config.authorizationServer);
   const apiFor = (token: string | undefined, forward: Record<string, string>) =>
     new ShukalApi({
       baseUrl: config.apiBaseUrl,
@@ -124,6 +127,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
         refs,
         confirmRefs: RefSigner.forToken(authInfo?.token ?? '', config.forwardSecret),
         compareTimeoutMs: config.compareTimeoutMs,
+        links,
       }),
     MAX_BODY,
   );
