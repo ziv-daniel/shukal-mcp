@@ -159,6 +159,8 @@ export const productSchema = z.object({
   category: z.string().optional(),
   active: z.boolean(),
   gtin: z.string().optional(),
+  /** The path of its public page on Shukal; absent when it has none, and from an API of before. */
+  page: z.string().optional(),
 });
 export type ShukalProduct = z.infer<typeof productSchema>;
 export const productsSchema = z.object({ products: z.array(productSchema) });
