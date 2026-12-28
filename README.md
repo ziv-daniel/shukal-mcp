@@ -124,6 +124,7 @@ The Events part of the SDK is experimental, so `@modelcontextprotocol/server` is
 | `browse_department` | One page of a department's products, with a `productRef` each and a cursor for the next page. | yes | |
 | `list_recent_items` | Products and all-brands items the user used recently. No prices. | yes | |
 | `list_price_checks` | The price checks the user made in the Shukal app in the last 90 days: product, time, cheapest price then and its store. | yes | |
+| `list_household_phrases` | What the household calls its products: the words either person wrote, and the product picked for each. An AI assistant only, with the history permission; a connection approved before 2026-12-28 is told to approve again. | yes | |
 | `search_all_brands` | Search for a kind of product of any brand. Returns a `conceptRef` and its size ranges. | yes | |
 | `get_shopping_settings` | The city and radius of the saved area, the chosen chains and the marked clubs. Never the address. | yes | |
 | `list_lists` | The user's lists with item counts and whether each can be compared. | yes | |
@@ -231,7 +232,7 @@ same names (`prompts/list`, `prompts/get`), or resources `skill://<name>/SKILL.m
   expires after 5 minutes, so it cannot be replayed.
 - **Keep per-call approval on state-changing tools.** Auto-approve at most the read-only ones (`readOnlyHint: true`):
   `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`, `check_product_price`,
-  `browse_department`, `list_recent_items`, `list_price_checks`, `search_all_brands`, `get_shopping_settings`, `get_list_recommendation`,
+  `browse_department`, `list_recent_items`, `list_price_checks`, `list_household_phrases`, `search_all_brands`, `get_shopping_settings`, `get_list_recommendation`,
   `list_shared_changes`, `get_usage_guide`. Every
   other tool changes something:
 
