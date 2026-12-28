@@ -44,6 +44,7 @@ const AFTER: Readonly<Record<string, (data: Data) => Feature>> = {
   browse_department: () => 'check_product_price',
   list_recent_items: () => 'add_items',
   list_price_checks: () => 'check_product_price',
+  list_household_phrases: () => 'add_items',
   search_all_brands: () => 'list_recent_items',
   get_shopping_settings: () => 'get_list_recommendation',
   list_lists: data =>

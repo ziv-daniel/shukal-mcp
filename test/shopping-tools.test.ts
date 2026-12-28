@@ -8,10 +8,10 @@ import { dataOf,
 let close: (() => Promise<void>) | undefined;
 afterEach(() => close?.());
 
-async function setup(routes: Record<string, Route>) {
+async function setup(routes: Record<string, Route>, token = TOKEN) {
   const server = await startServer(routes);
   close = server.close;
-  const client = await connect(server.url, TOKEN);
+  const client = await connect(server.url, token);
   const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args });
   /** A raw call by a client that can ask the person. */
   const ask = async (name: string, retry: Record<string, unknown> = {}) => {
@@ -61,6 +61,37 @@ describe('browse_department', () => {
     expect(textOf(await call('browse_department', { department: 'dairy', cursor: 'x' }))).toContain('nextCursor');
     expect((await call('browse_department', { department: 'hidden' })).isError).toBe(true);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('list_household_phrases', () => {
+  const path = 'GET /v1/household-phrases';
+  const ASSISTANT = `soat_${'A'.repeat(43)}`;
+  const phrases = [
+    { id: '1', key: 'x', phrase: 'החלב של Dana', target: { kind: 'product', product: product('gtin:1', 'חלב 3%') } },
+    { id: '2', key: 'y', phrase: 'חלב', target: { kind: 'concept', concept: concept() } },
+    { id: '3', key: 'z', phrase: 'קפה', target: null },
+  ];
+
+  it('returns each phrase with a reference to add what it stands for, or says that it is not on offer', async () => {
+    const { call } = await setup({ [path]: body({ phrases }) }, ASSISTANT);
+    const all = data(await call('list_household_phrases')).phrases;
+    expect(all.map((row: any) => [row.phrase, row.onOffer, Boolean(row.product?.productRef), Boolean(row.allBrands?.conceptRef)])).toEqual([
+      ['החלב של Dana', true, true, false],
+      ['חלב', true, false, true],
+      ['קפה', false, false, false],
+    ]);
+    const some = data(await call('list_household_phrases', { contains: 'dana' })).phrases;
+    expect(some.map((row: any) => row.phrase)).toEqual(['החלב של Dana']);
+  });
+
+  it('asks nothing with a personal key, and tells to approve again after an older screen', async () => {
+    const key = await setup({ [path]: body({ phrases }) });
+    expect((await key.call('list_household_phrases')).isError).toBe(true);
+    expect(key.calls).toHaveLength(0);
+    await close?.();
+    const older = await setup({ [path]: failing(403, 'SHARING_NOT_APPROVED') }, ASSISTANT);
+    expect(textOf(await older.call('list_household_phrases'))).toContain('reconnect Shukal');
   });
 });
 

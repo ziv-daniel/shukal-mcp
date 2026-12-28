@@ -433,6 +433,20 @@ export const conceptSchema = z.object({
 export type Concept = z.infer<typeof conceptSchema>;
 export const conceptsSchema = z.object({ concepts: z.array(conceptSchema) });
 export const oneConceptSchema = z.object({ concept: conceptSchema });
+/** GET /v1/household-phrases: the words of the household; `target` is null while its product is not on offer. */
+export const phrasesSchema = z.object({
+  phrases: z.array(
+    z.object({
+      phrase: z.string(),
+      target: z
+        .discriminatedUnion('kind', [
+          z.object({ kind: z.literal('product'), product: productSchema }),
+          z.object({ kind: z.literal('concept'), concept: conceptSchema }),
+        ])
+        .nullable(),
+    }),
+  ),
+});
 export const recentItemsSchema = productsSchema.extend({ concepts: z.array(conceptSchema).default([]) });
 
 /**

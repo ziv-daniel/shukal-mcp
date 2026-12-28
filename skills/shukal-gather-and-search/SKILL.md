@@ -1,7 +1,7 @@
 ---
 name: shukal-gather-and-search
 description: Use at the start of any Shukal (שוק-קל) grocery task, and whenever the human names products to find or add. Covers what to ask the human, how to search the Shukal catalogue, how to read the results, and the limits to respect.
-version: 1.6.0
+version: 1.7.0
 ---
 
 # Gathering information and searching the Shukal catalogue
@@ -68,6 +68,9 @@ other Shukal skills: `shukal-build-and-update-lists`, `shukal-compare-prices` an
   `completed` and `tripState`.
 - `list_price_checks` returns the price checks the human made in the app in the last 90 days, one per product and day.
   They are prices of the past: say the date with the price, and use `check_product_price` for the price now.
+- `list_household_phrases` returns the household's own words for its products, each with the product or all-brands item it
+  stands for. When the human says something only they would call it, look here before searching. The other person of the
+  household wrote some of them: repeat only the phrase you need.
 - A list holds no prices. Prices come only from `check_product_price` (one product), a comparison
   (`compare_prices`, a whole list) or `find_substitutes`.
 - Quantities are whole units, 1 to 99. A generic product sold by the kilogram takes 0.5 to 6 in half-kilo steps.

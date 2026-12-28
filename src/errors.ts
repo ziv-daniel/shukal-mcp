@@ -28,7 +28,7 @@ const GUIDANCE: Record<string, string> = {
     'Shukal could not place this connection. Through the hosted server every tool, search included, needs the ' +
     'user\'s sign-in. Tell the user to reconnect Shukal in their AI assistant. Do not retry.',
   SHARING_NOT_APPROVED:
-    'This connection was approved before sharing existed. Tell the user to disconnect and reconnect Shukal in their AI ' +
+    'This connection was approved before Shukal\'s screen named this. Tell the user to disconnect and reconnect Shukal in their AI ' +
     'assistant, then ask again. Do not retry.',
   EMAIL_VERIFICATION_REQUIRED: 'The user must verify their email address in Shukal first.',
   PAT_NOT_ALLOWED: 'This action is not available to AI assistants. Point the user to the Shukal website.',

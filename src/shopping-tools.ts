@@ -9,6 +9,7 @@ import {
   conceptsSchema,
   oneConceptSchema,
   oneListSchema,
+  phrasesSchema,
   priceChecksSchema,
   recentItemsSchema,
   recommendationSchema,
@@ -126,6 +127,35 @@ export function registerShoppingTools({ api, refs, confirmRefs, links, tool, rea
           checkedAt,
           price: shekels(priceAgorot),
           store: { storeId: store.id, chain: store.chainName, address: `${store.address}, ${store.city}` },
+        })),
+      });
+    },
+  );
+
+  tool(
+    'list_household_phrases',
+    {
+      title: 'The household\'s own words',
+      description:
+        'What the household calls its products: words the user or the other person of the household wrote on a list, and ' +
+        'the product or all-brands item picked for each. When the user names something in their own words, look here ' +
+        'before search_products. A phrase may hold a person\'s name: repeat only the one that is needed. Read only: ' +
+        'phrases are saved and removed in the Shukal app.',
+      inputSchema: z.object({
+        contains: z.string().trim().min(1).max(100).optional().describe('Only phrases with this text in them.'),
+      }),
+    },
+    async ({ contains }) => {
+      if (!api.isAssistant) throw new ToolRefusal('PAT_NOT_ALLOWED', 'A personal access key cannot read the household\'s phrases. The user sees them in the Shukal app.');
+      const { phrases } = await api.get(phrasesSchema, '/v1/household-phrases');
+      const wanted = contains?.toLowerCase();
+      const shown = wanted ? phrases.filter(({ phrase }) => phrase.toLowerCase().includes(wanted)) : phrases;
+      return ok(`${shown.length} of ${phrases.length} phrases. One with onOffer false cannot be added now.`, {
+        phrases: shown.map(({ phrase, target }) => ({
+          phrase,
+          onOffer: target !== null,
+          product: target?.kind === 'product' ? productView(refs, target.product) : undefined,
+          allBrands: target?.kind === 'concept' ? conceptView(target.concept) : undefined,
         })),
       });
     },

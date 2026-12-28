@@ -1,7 +1,7 @@
 ---
 name: shukal-build-and-update-lists
 description: Use when the human wants to create a Shukal shopping list, move a list they already keep elsewhere into Shukal, add, remove or change items on a list, rename a list, or replace a product that is unavailable at a store. Also for marking items bought while shopping and finishing a trip. Covers building a list, updating it safely, and choosing substitutes.
-version: 1.3.0
+version: 1.3.1
 ---
 
 # Building lists, updating items and replacing unavailable products
@@ -208,7 +208,7 @@ Products, stores, prices and numbers in these dialogues are invented. Never reus
 | `LIST_LOCKED` | The list is locked: it is over the plan's allowance. Relay Shukal's message. |
 | `LIST_OWNER_REQUIRED` | Only the list's owner may do this. |
 | `INVITE_SELF` | That is the human's own address. Ask whom to share with. |
-| `SHARING_NOT_APPROVED` | The connection was approved before sharing existed. The human reconnects Shukal in the assistant's settings, then asks again. |
+| `SHARING_NOT_APPROVED` | The connection was approved before Shukal's screen named this (sharing, price checks, the household's phrases). The human reconnects Shukal in the assistant's settings, then asks again. |
 | `INSUFFICIENT_SCOPE`, `PAT_NOT_ALLOWED` | The connection may not do this. Relay the guidance in the error. |
 | `REVISION_CONFLICT`, `LINE_CONFLICT` | Read the list with `get_list`, apply the change once more, tell the human what had changed. |
 | `CONFIRMATION_UNAVAILABLE` | The client cannot ask the human. They remove the items, or finish the trip, in the Shukal app. |
