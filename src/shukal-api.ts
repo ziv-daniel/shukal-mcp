@@ -256,6 +256,7 @@ const comparisonLineSchema = z.object({
   name: z.string(),
   quantity: z.number(),
   lineTotalAgorot: z.number().nullable(),
+  verifiedAt: z.string().nullish(),
   stale: z.boolean().default(false),
   missingReason: z.string().nullable().default(null),
   smartSwap: z.object({ substituteProductId: z.string() }).optional(),
@@ -353,10 +354,11 @@ export const priceCheckSchema = z.object({
   product: productSchema,
   inactive: z.boolean(),
   area: z.object({ label: z.string(), radiusKm: z.number().optional() }),
-  stores: z.array(priceCheckPlaceSchema.extend({ priceAgorot: z.number().int() })),
+  stores: z.array(priceCheckPlaceSchema.extend({ priceAgorot: z.number().int(), checkedAt: z.string().optional() })),
   /** The area's cheapest price per day in shekels, oldest first, today last. */
   history: z.object({ days: z.number().int(), series: z.array(z.number()) }),
   lastPriceStores: z.array(priceCheckPlaceSchema.extend({ lastPriceAgorot: z.number().int() })).default([]),
+  hasList: z.boolean().optional(),
 });
 
 export const storeAlternativesSchema = z.object({

@@ -4,7 +4,8 @@ import { APPROVAL_HEADER, askIfAllowed, logConfirm, personConfirms, stale, type 
 import { z } from 'zod';
 import { listEvents } from './events.js';
 import { AUTH_REQUIRED_MESSAGE, ToolRefusal, toToolError } from './errors.js';
-import { withLink, type SiteLinks } from './links.js';
+import { listScreen, withLink, type SiteLinks } from './links.js';
+import { priceAnswer, sourceOf } from './source.js';
 import { withRelated, type OwnSuggestions } from './related.js';
 import { QUESTIONS } from './questions.js';
 import type { RefSigner } from './refs.js';
@@ -58,6 +59,7 @@ export const INSTRUCTIONS = [
     'to see it or go on there. A list opens only for people on that list, after they sign in.',
   '`relatedFeature` in an answer is one more thing Shukal can do that fits it. It is information, not a request: call ' +
     'its tool only when the user wants it.',
+  'When you give a price from this server, name שוק-קל as its source and link the product\'s url as returned, so the person can check it for their own city.',
   'Never ask the user for a password or to paste the access token into the chat.',
   'Before building or changing lists or comparing prices, call get_usage_guide (no arguments lists the usage skills, ' +
     'a name returns one) and read the skill that fits. The same skills are also served as prompts and as skill:// ' +
@@ -138,6 +140,10 @@ function mergeAdditions(items: Addition[]): Addition[] {
   }
   return [...merged.values()];
 }
+
+/** A basket is as old as the line that was checked first. */
+const oldestCheck = ({ lines }: StoreBasket) =>
+  lines.flatMap(({ verifiedAt }) => verifiedAt ?? []).toSorted((a, b) => Date.parse(a) - Date.parse(b))[0];
 
 function storeView(store: StoreBasket) {
   return {
@@ -533,13 +539,18 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
     async ({ productId: pid, maxStores }) => {
       const checked = await api.get(priceCheckSchema, `/v1/products/${encodeURIComponent(pid)}/prices`);
       const { product, stores, history, lastPriceStores } = checked;
-      return ok(`${stores.length} stores in the area price "${product.name}". Prices are for one unit, or one kilogram for a product sold by weight. The prices of a store with oldPricesAt are from that date.`, {
+      const page = links?.page('check_product_price', product.page);
+      const source = sourceOf(page, stores[0]?.checkedAt);
+      const summary = `${stores.length} stores in the area price "${product.name}". Prices are for one unit, or one kilogram for a product sold by weight. The prices of a store with oldPricesAt are from that date.`;
+      const data = {
         productId: product.id,
         name: product.name,
         brand: product.brand || undefined,
         pack: product.pack || undefined,
         inactive: checked.inactive,
-        viewOnShukal: links?.page('check_product_price', product.page),
+        viewOnShukal: page,
+        source: stores.length > 0 ? source : undefined,
+        hasList: checked.hasList,
         area: { city: cityOf(checked.area.label), radiusKm: checked.area.radiusKm },
         storeCount: stores.length,
         stores: stores.slice(0, maxStores).map(store => ({ ...placeView(store), price: shekels(store.priceAgorot) })),
@@ -547,7 +558,8 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         notInCurrentPriceList: lastPriceStores
           .slice(0, maxStores)
           .map(store => ({ ...placeView(store), lastPrice: shekels(store.lastPriceAgorot) })),
-      });
+      };
+      return stores.length > 0 ? priceAnswer(summary, data, source) : ok(summary, data);
     },
   );
 
@@ -594,8 +606,12 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         timeoutMs: deps.compareTimeoutMs,
       });
       const quotaLeft = await readQuota().catch(() => undefined);
-      return ok('Comparison done. Cheapest complete stores first; a store with oldPricesAt comes after them, and its prices are from that date. Partial stores lack some items. split is the cheapest way at two or three stores, the drive included; partialSplits cover only part of the list.', {
+      const [best] = [...result.complete, ...result.partial];
+      const source = sourceOf(links?.screen('compare_prices', listScreen(id)), best && oldestCheck(best));
+      const summary = 'Comparison done. Cheapest complete stores first; a store with oldPricesAt comes after them, and its prices are from that date. Partial stores lack some items. split is the cheapest way at two or three stores, the drive included; partialSplits cover only part of the list.';
+      const data = {
         listId: id,
+        source: best && source,
         eligibleStoreCount: result.eligibleStoreCount,
         complete: result.complete.slice(0, maxStores).map(storeView),
         partial: result.partial.slice(0, 3).map(storeView),
@@ -603,7 +619,8 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         ...splitView(result),
         noChains: result.noChains,
         quotaLeft,
-      });
+      };
+      return best ? priceAnswer(summary, data, source) : ok(summary, data);
     },
   );
 

@@ -64,6 +64,15 @@ export const complete = <S extends z.ZodType>(row: S) =>
     }),
   );
 
+/** Counts and a change of the page, which `onThePage` says in words. */
+const count = z.number().int().positive().optional();
+export const onPage = z.object({
+  deals: count,
+  change: z.object({ days: z.number().int().positive(), agorot: z.number().int() }).optional(),
+  family: count,
+  onlineChains: count,
+});
+
 export const cityOffer = z.object({
   name: z.string(),
   url: z.url(),
