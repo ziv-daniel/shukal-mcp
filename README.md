@@ -194,7 +194,7 @@ nothing else: no list, account or write tool, prompt or resource exists there.
 
 | Tool | What it returns |
 | --- | --- |
-| `find_product_prices` | Up to three packaged products matching a name or barcode, each with every chain's lowest and highest branch price. |
+| `find_product_prices` | Up to three packaged products matching a name or barcode, each with the price its page leads with (deals open to everyone included), every chain's lowest and highest shelf price and, with an optional `city`, each chain's price there. |
 | `get_city_basket_prices` | What one fixed basket of basic groceries costs at the branches of a city, cheapest first. |
 | `get_fresh_prices` | The price per kilogram of a fresh fruit, vegetable, meat, chicken or fish item at each chain. |
 | `get_usage_guide` | How to use the three tools above. Calls nothing. |

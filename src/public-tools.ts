@@ -1,8 +1,9 @@
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { ToolRefusal, toToolError } from './errors.js';
-import { ShukalUnavailableError, type ShukalApi } from './shukal-api.js';
+import { ShukalApiError, ShukalUnavailableError, type ShukalApi } from './shukal-api.js';
 import { taggedUrl } from './links.js';
+import { cityOffer, complete, leadPrice, time } from './public-offers.js';
 import { ok, shekels } from './tool-kit.js';
 import { READ, SERVER_NAME, SERVER_VERSION } from './tools.js';
 
@@ -19,18 +20,20 @@ const INSTRUCTIONS = [
 
 const GUIDE = `# Shukal public prices
 
-- find_product_prices: the price of a packaged product at each chain. Search in Hebrew, by name and brand, or by barcode.
+- find_product_prices: the price of a packaged product at each chain. Search in Hebrew, by name and brand, or by barcode. Add the city when the user said where they shop.
 - get_city_basket_prices: what one fixed basket of basic groceries costs at the branches of a city, cheapest first. It is not the price of a single product.
 - get_fresh_prices: the price per kilogram of a fruit, vegetable, meat, chicken or fish item at each chain.
 
 Rules:
 
 1. Every price has a chain and the time it was checked. Say both. A chain's lowest and highest price come from different branches.
-2. No price returned means no current price is known. Say so and never estimate one.
-3. A price can differ at the till. Link the user to the page in \`url\`.
-4. Shopping lists and comparing the user's own list need a Shukal account, at https://shukal.co.il.`;
+2. \`lead\` is the price the product page shows first. Call it the cheapest only when \`cheapest\` is true, and a city's first price only when \`cheapestKnown\` is true.
+3. A deal with \`needsUnits\` above 1 holds only when buying that many: say how many, the unit price and the deal's last day.
+4. \`lowerAtSomeBranches\` is a lower price that only that many branches have. A price with \`tooOldToCompare\` is from an old price file and is never the cheapest.
+5. No price returned means no current price is known. Say so and never estimate one.
+6. A price can differ at the till. Link the user to the page in \`url\`.
+7. Shopping lists and comparing the user's own list need a Shukal account, at https://shukal.co.il.`;
 
-const time = z.iso.datetime();
 const chainPrice = z
   .object({
     chain: z.string().min(1),
@@ -60,19 +63,20 @@ const branchTotal = z
   })
   .transform(({ totalAgorot, pricesAt, ...branch }) => ({ ...branch, total: shekels(totalAgorot), checkedAt: pricesAt }));
 
-/** Only the rows with everything a price needs, its chain and its date first of all; any other row is left out. */
-const complete = <S extends z.ZodType>(row: S) =>
-  z.array(z.unknown()).transform(rows =>
-    rows.flatMap(item => {
-      const parsed = row.safeParse(item);
-      return parsed.success ? [parsed.data] : [];
-    }),
-  );
-
 const productsSchema = z.object({
   products: z.array(
-    z.object({ name: z.string(), brand: z.string(), pack: z.string(), url: z.url(), prices: complete(chainPrice) }),
+    z.object({
+      name: z.string(),
+      brand: z.string(),
+      pack: z.string(),
+      url: z.url(),
+      /** Absent, or of a shape we do not know: the shelf prices are answered without it. */
+      lead: leadPrice.optional().catch(undefined),
+      prices: complete(chainPrice),
+      city: cityOffer.optional().catch(undefined),
+    }),
   ),
+  unknownCity: z.object({ known: z.array(z.string()) }).optional(),
 });
 const citySchema = z.object({
   city: z.string(),
@@ -95,25 +99,50 @@ const failed = (error: unknown): CallToolResult =>
 
 const read = (run: () => Promise<CallToolResult>) => run().catch(failed);
 
+type Product = z.infer<typeof productsSchema>['products'][number];
+
+/** The product's own page, and with a city the page with that city chosen. */
+function tagged({ city, ...product }: Product) {
+  const url = taggedUrl('find_product_prices', product.url);
+  return { ...product, url, city: city && { ...city, url: taggedUrl('find_product_prices', city.url) } };
+}
+
+function productsText(any: boolean, unknownCity: boolean): string {
+  if (!any) return 'No product with a current price was found.';
+  const lead = 'lead is the price the product page shows first, deals open to everyone included; prices are shelf prices by chain, cheapest first.';
+  return unknownCity ? `No prices for a city by that name; these are for the whole country, and known lists city names. ${lead}` : lead;
+}
+
+/** An API that does not take a city yet refuses it (422): the whole country is answered then, as for an unknown city. */
+async function askProducts(api: ShukalApi, q: string, city?: string): Promise<z.infer<typeof productsSchema>> {
+  const ask = (query: Record<string, string>) => api.get(productsSchema, '/mcp-public/products', { query });
+  if (!city) return ask({ q });
+  try {
+    return await ask({ q, city });
+  } catch (error) {
+    if (!(error instanceof ShukalApiError) || error.status !== 422) throw error;
+    return { ...(await ask({ q })), unknownCity: { known: [] } };
+  }
+}
+
 function registerProductPrices(server: McpServer, api: ShukalApi): void {
   server.registerTool(
     'find_product_prices',
     {
       title: 'Find product prices',
       description:
-        'Current prices of a packaged product at Israeli supermarket chains: up to three matching products, each with every chain\'s lowest and highest branch price and when they were checked.',
-      inputSchema: z.object({ query: query.describe('Product name with brand and size, in Hebrew, or a barcode.') }),
+        'Current prices of a packaged product at Israeli supermarket chains: up to three matching products, each with its leading price (deals open to everyone included, with their terms and last day), every chain\'s lowest and highest shelf price, and when they were checked. With a city, also each chain\'s price at the branches there.',
+      inputSchema: z.object({
+        query: query.describe('Product name with brand and size, in Hebrew, or a barcode.'),
+        city: query.optional().describe('City name in Hebrew, when the user said where they shop.'),
+      }),
       annotations: READ,
     },
-    ({ query: q }) =>
+    ({ query: q, city: asked }) =>
       read(async () => {
-        const found = await api.get(productsSchema, '/mcp-public/products', { query: { q } });
-        const priced = found.products
-          .filter(product => product.prices.length > 0)
-          .map(product => ({ ...product, url: taggedUrl('find_product_prices', product.url) }));
-        return ok(priced.length > 0 ? 'Prices by chain, cheapest first.' : 'No product with a current price was found.', {
-          products: priced,
-        });
+        const { products, unknownCity } = await askProducts(api, q, asked);
+        const priced = products.filter(product => product.prices.length > 0).map(tagged);
+        return ok(productsText(priced.length > 0, unknownCity !== undefined), { products: priced, unknownCity });
       }),
   );
 }
