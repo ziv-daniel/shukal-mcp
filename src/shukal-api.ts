@@ -48,8 +48,8 @@ export interface ShukalApiOptions {
   timeoutMs: number;
   userAgent: string;
   fetch?: FetchLike;
-  /** Headers sent on every call (the caller's address from the trusted proxy). */
-  forwardHeaders?: Record<string, string>;
+  /** Headers sent on every call (the caller's address from the trusted proxy), read when the call goes out. */
+  forwardHeaders?: () => Record<string, string>;
 }
 
 export interface CallOptions {
@@ -80,7 +80,7 @@ export class ShukalApi {
 
   /** Only Shukal's own server says what a request is part of. A tool that sends none leaves its suggestion for the next. */
   private useHeaders(): Record<string, string> {
-    if (!this.use || !this.options.forwardHeaders?.[FORWARD_SECRET_HEADER]) return {};
+    if (!this.use || !this.options.forwardHeaders?.()[FORWARD_SECRET_HEADER]) return {};
     const { tool, suggestions } = this.use;
     const [named, followed] = [suggestions?.named(), suggestions?.followed(tool)];
     return {
@@ -158,7 +158,7 @@ export class ShukalApi {
     const headers: Record<string, string> = {
       accept: 'application/json',
       'user-agent': this.options.userAgent,
-      ...this.options.forwardHeaders,
+      ...this.options.forwardHeaders?.(),
       ...this.useHeaders(),
       ...call.headers,
     };

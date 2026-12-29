@@ -98,6 +98,34 @@ function forwardHeaders(
   return { [FORWARD_SECRET_HEADER]: config.forwardSecret, [CLIENT_IP_HEADER]: forwarded };
 }
 
+/** The two-letter country of the caller, as Shukal's own proxy names it. */
+const COUNTRY_HEADER = 'x-shukal-country';
+/** What the assistant calls itself. Shukal keeps a name of its fixed list and never this text. */
+const ASSISTANT_HEADER = 'x-shukal-assistant';
+const MAX_ASSISTANT = 120;
+
+/**
+ * What goes with an anonymous price call: the secret, which opens Shukal's price routes, and the name and the country of
+ * the assistant for the one line Shukal writes per question. No token, and no caller address, ever goes with it. A client
+ * of an older protocol gives its name in `initialize` alone, and no caller is remembered here: its User-Agent names it.
+ */
+function askerHeaders(config: Config, from: Headers | undefined, clientName: string | undefined): Record<string, string> {
+  if (!config.forwardSecret) return {};
+  const trusted = sameSecret(from?.get(FORWARD_SECRET_HEADER) ?? '', config.forwardSecret);
+  const country = (trusted && from?.get(COUNTRY_HEADER)) || '';
+  const assistant = [clientName, from?.get('user-agent')]
+    .filter(Boolean)
+    .join(' ')
+    .replaceAll(/[^\x20-\x7e]/gu, '')
+    .slice(0, MAX_ASSISTANT)
+    .trim();
+  return {
+    [FORWARD_SECRET_HEADER]: config.forwardSecret,
+    ...(/^[A-Z]{2}$/u.test(country) && { [COUNTRY_HEADER]: country }),
+    ...(assistant && { [ASSISTANT_HEADER]: assistant }),
+  };
+}
+
 export interface AppOptions {
   /** Replaces the global fetch for calls to the Shukal API (tests). */
   fetch?: FetchLike;
@@ -107,7 +135,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
   const refs = new RefSigner(config.refSecret);
   const limiter = new RateLimiter();
   const suggestions = new Suggestions();
-  const apiFor = (token: string | undefined, forward: Record<string, string>) =>
+  const apiFor = (token: string | undefined, forward: () => Record<string, string>) =>
     new ShukalApi({
       baseUrl: config.apiBaseUrl,
       token,
@@ -121,7 +149,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
       createShukalServer({
         api: apiFor(
           authInfo?.token || undefined,
-          (authInfo?.extra?.forward as Record<string, string> | undefined) ?? {},
+          () => (authInfo?.extra?.forward as Record<string, string> | undefined) ?? {},
         ),
         refs,
         confirmRefs: RefSigner.forToken(authInfo?.token ?? '', config.forwardSecret),
@@ -134,10 +162,12 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
   );
   const serveMcp = toNodeHandler(handler);
   const publicLimiter = new RateLimiter();
-  // The secret alone: it opens Shukal's anonymous price routes. No token, and no caller address, ever goes with it.
-  const publicForward: Record<string, string> = config.forwardSecret ? { [FORWARD_SECRET_HEADER]: config.forwardSecret } : {};
   const servePublicMcp = toNodeHandler(
-    createMcpHandler(() => createPublicServer(apiFor(undefined, publicForward)), MAX_BODY),
+    createMcpHandler(({ requestInfo }) => {
+      const server = createPublicServer(apiFor(undefined, () => askerHeaders(config, requestInfo?.headers, clientName())));
+      const clientName = () => server.server.getClientVersion()?.name;
+      return server;
+    }, MAX_BODY),
   );
   const checkHost =
     config.allowedHosts.length > 0
@@ -199,7 +229,7 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
     let assistant: string | undefined;
     if (config.authorizationServer && oauth) {
       const timeoutMs = Math.min(PRECHECK_TIMEOUT_MS, config.timeoutMs);
-      const found = await apiFor(token, forward).probe('/v1/entitlements', timeoutMs);
+      const found = await apiFor(token, () => forward).probe('/v1/entitlements', timeoutMs);
       assistant = found.client;
       if (found.status === 401) return challenge(res, config, req, 'invalid_token');
     }

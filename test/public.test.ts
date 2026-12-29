@@ -57,6 +57,43 @@ const from = (ip: string) => ({ 'x-shukal-forward-secret': SECRET, 'x-shukal-cli
 const toolNames = async (response: Response) =>
   (await response.json()).result.tools.map((tool: { name: string }) => tool.name).sort();
 
+describe('who asks, for the one line Shukal writes per question', () => {
+  const ask = async (headers: Record<string, string>) => {
+    const { publicUrl, api } = await serve();
+    await (await rawPost(publicUrl, 'tools/call', call('find_product_prices', { query: 'במבה' }), headers)).text();
+    const sent = api.calls[0].headers;
+    return { assistant: sent.get('x-shukal-assistant'), country: sent.get('x-shukal-country'), address: sent.get('x-shukal-client-ip') };
+  };
+
+  it('names the assistant by its client name and User-Agent, and the country, never the address', async () => {
+    const headers = { ...from('203.0.113.7'), 'x-shukal-country': 'US', 'user-agent': 'openai-mcp/1.0.0' };
+    expect(await ask(headers)).toEqual({ assistant: 'raw openai-mcp/1.0.0', country: 'US', address: null });
+  });
+
+  it('knows a client of an older protocol, which gives no name with a call, by its User-Agent', async () => {
+    const { publicUrl, api } = await serve();
+    const headers = {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': '2025-06-18',
+      'user-agent': 'Claude-User',
+    };
+    const params = call('find_product_prices', { query: 'במבה' });
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params });
+    await (await fetch(publicUrl, { method: 'POST', headers, body })).text();
+    expect(api.calls[0].headers.get('x-shukal-assistant')).toBe('Claude-User');
+  });
+
+  it('believes a country only from Shukal, and only two letters', async () => {
+    expect((await ask({ 'x-shukal-country': 'IL' })).country).toBeNull();
+    expect((await ask({ ...from('203.0.113.7'), 'x-shukal-country': 'IL, 203.0.113.7' })).country).toBeNull();
+  });
+
+  it('cuts a long name', async () => {
+    expect((await ask({ 'user-agent': 'x'.repeat(500) })).assistant).toHaveLength(120);
+  });
+});
+
 describe('/mcp/public is off by default', () => {
   it.each([
     ['nothing set', {}],
