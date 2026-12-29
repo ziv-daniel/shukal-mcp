@@ -12,8 +12,9 @@ const twoFor = {
   minQty: 2,
   dealTotalForN: '20.00',
   effectiveUnitPrice: '10.00',
-  startsOn: '2026-12-20',
-  endsOn: '2027-01-05',
+  startsOn: '2026-12-19T22:00:00.000Z',
+  // Midnight in Israel after January 5.
+  endsOn: '2027-01-05T22:00:00.000Z',
   clubOnly: false,
   maxQty: 4,
   description: '2 ב-20',

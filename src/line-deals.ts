@@ -17,6 +17,10 @@ const price = z
 /** From this weight or less the condition is the smallest step of the scale, not an amount to buy. */
 const SCALE_STEP_KG = 0.1;
 
+const israelDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' });
+/** The last day in Israel on which the deal still holds. */
+const lastDayBefore = (end: string) => israelDay.format(new Date(Date.parse(end) - 1));
+
 const lineDeal = z
   .object({
     minQty: z.number().positive(),
@@ -24,7 +28,8 @@ const lineDeal = z
     dealUnitPrice: price.optional(),
     dealTotalForN: price.optional(),
     discountPct: z.string().optional(),
-    endsOn: z.string().nullable(),
+    /** The moment the deal is over: midnight after its last day in Israel. */
+    endsOn: z.iso.datetime({ offset: true }).nullable(),
     clubOnly: z.boolean(),
     weighted: z.boolean().optional(),
     minPurchase: price.optional(),
@@ -45,7 +50,7 @@ const lineDeal = z
       discountPercent: deal.discountPct === undefined ? undefined : Number(deal.discountPct),
       minimumPurchase: deal.minPurchase,
       membersOnly: deal.clubOnly || undefined,
-      lastDay: deal.endsOn ?? undefined,
+      lastDay: deal.endsOn === null ? undefined : lastDayBefore(deal.endsOn),
       terms: deal.description,
     };
   });
