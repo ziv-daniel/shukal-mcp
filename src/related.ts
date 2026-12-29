@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { CallToolResult } from '@modelcontextprotocol/server';
+import { summaryOf } from './links.js';
 import { tokenKey } from './rate-limit.js';
 
 /**
@@ -69,7 +70,7 @@ const AFTER: Readonly<Record<string, (data: Data) => Feature>> = {
   choose_substitute: () => 'compare_prices',
   cancel_substitute: () => 'find_substitutes',
   get_quota: () => 'check_product_price',
-  check_product_price: () => 'list_price_checks',
+  check_product_price: data => (data.hasList ? 'compare_prices' : 'create_list'),
   get_list_recommendation: () => 'compare_prices',
   compare_prices: data => (lacksProducts(data) ? 'find_substitutes' : 'find_store_on_the_way'),
   find_store_on_the_way: () => 'compare_prices',
@@ -86,7 +87,7 @@ export function withRelated(tool: string, result: CallToolResult): { result: Cal
   if (!next || first?.type !== 'text') return { result };
   const related = { id: randomBytes(6).toString('hex'), tool: next, feature: FEATURES[next] };
   const structuredContent = { ...data, relatedFeature: related };
-  const [summary] = first.text.split('\n', 1);
+  const summary = summaryOf(first.text);
   const text = `${summary}\n${JSON.stringify(structuredContent)}`;
   return { result: { ...result, structuredContent, content: [{ type: 'text', text }] }, related };
 }

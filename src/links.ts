@@ -59,13 +59,18 @@ const SCREENS: Readonly<Record<string, string>> = {
   invite_person: '#/people',
 };
 
+export const listScreen = (listId: string) => `${LISTS}/${encodeURIComponent(listId)}`;
+
 type Data = Record<string, unknown>;
 /** The list an answer is about: the one it names (a new or copied list), else the one the call named. */
 function screenOf(tool: string, args: Data, data: Data): string | undefined {
   if (SCREENS[tool]) return SCREENS[tool];
   const listId = data.listId ?? args.listId;
-  return typeof listId === 'string' ? `${LISTS}/${encodeURIComponent(listId)}` : undefined;
+  return typeof listId === 'string' ? listScreen(listId) : undefined;
 }
+
+/** Every line above an answer's data: the source of a price first, then what the answer holds. */
+export const summaryOf = (text: string) => text.slice(0, Math.max(text.lastIndexOf('\n'), 0));
 
 /** The answer with its link. An answer that already carries an address to hand to another person gets no second one. */
 export function withLink<R extends CallToolResult>(links: SiteLinks | undefined, tool: string, args: Data, result: R): R {
@@ -75,6 +80,6 @@ export function withLink<R extends CallToolResult>(links: SiteLinks | undefined,
   const screen = screenOf(tool, args, data);
   if (!screen) return result;
   const linked = { ...data, viewOnShukal: links.screen(tool, screen) };
-  const [summary] = first.text.split('\n', 1);
+  const summary = summaryOf(first.text);
   return { ...result, structuredContent: linked, content: [{ type: 'text', text: `${summary}\n${JSON.stringify(linked)}` }] };
 }
