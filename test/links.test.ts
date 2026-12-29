@@ -82,6 +82,21 @@ describe('the link of an answer', () => {
     expect(data).not.toHaveProperty('viewOnShukal');
   });
 
+  it('names the assistant Shukal says the token belongs to, and no name that is not a web host', async () => {
+    const OAUTH = `soat_${'A'.repeat(43)}`;
+    const sourceFor = async (client?: string) => {
+      const headers = client === undefined ? undefined : { 'x-shukal-client': client };
+      const server = await startServer({ 'GET /v1/entitlements': () => ({ body: {}, headers }), ...readsList }, { AUTHORIZATION_SERVER_URL: SITE });
+      const answer = await (await connect(server.url, OAUTH)).callTool({ name: 'get_list', arguments: { listId: LIST_ID } });
+      await server.close();
+      return new URL(dataOf(answer).viewOnShukal).searchParams.get('utm_source');
+    };
+    expect(await sourceFor('chatgpt.com')).toBe('chatgpt.com');
+    expect(await sourceFor('agent.meta.ai')).toBe('agent.meta.ai');
+    for (const unknown of [undefined, 'localhost', '127.0.0.1:33418', 'evil.test/?x', 'x'.repeat(90) + '.com'])
+      expect(await sourceFor(unknown)).toBe('mcp');
+  });
+
   it('follows no path but a product page', () => {
     const links = siteLinks(SITE)!;
     for (const path of ['//evil.test/p/x', 'https://evil.test/p/x', '/p/../oauth/authorize', '/lists', undefined])

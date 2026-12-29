@@ -35,6 +35,8 @@ export const FORWARD_SECRET_HEADER = 'x-shukal-forward-secret';
 const TOOL_HEADER = 'x-shukal-tool';
 const SUGGESTION_HEADER = 'x-shukal-suggestion';
 const FOLLOWED_HEADER = 'x-shukal-followed';
+/** On an answer to an assistant's token: the host of that assistant. */
+const CLIENT_HEADER = 'x-shukal-client';
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -100,14 +102,17 @@ export class ShukalApi {
     return this.request(schema, 'GET', path, call, MAX_READ_RETRIES);
   }
 
-  /** One GET, no retry, body discarded: the answer's status, or null when Shukal could not be reached. */
-  async status(path: string, timeoutMs?: number): Promise<number | null> {
+  /**
+   * One GET, no retry, body discarded: the answer's status, or null when Shukal could not be reached, and the host of
+   * the assistant the token belongs to, which Shukal names to its own MCP server alone.
+   */
+  async probe(path: string, timeoutMs?: number): Promise<{ status: number | null; client?: string }> {
     try {
       const response = await this.fetchOnce('GET', path, { timeoutMs });
       await response.body?.cancel();
-      return response.status;
+      return { status: response.status, client: response.headers.get(CLIENT_HEADER) ?? undefined };
     } catch {
-      return null;
+      return { status: null };
     }
   }
 

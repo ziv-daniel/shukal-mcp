@@ -2,6 +2,7 @@ import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { ToolRefusal, toToolError } from './errors.js';
 import { ShukalUnavailableError, type ShukalApi } from './shukal-api.js';
+import { taggedUrl } from './links.js';
 import { ok, shekels } from './tool-kit.js';
 import { READ, SERVER_NAME, SERVER_VERSION } from './tools.js';
 
@@ -107,7 +108,9 @@ function registerProductPrices(server: McpServer, api: ShukalApi): void {
     ({ query: q }) =>
       read(async () => {
         const found = await api.get(productsSchema, '/mcp-public/products', { query: { q } });
-        const priced = found.products.filter(product => product.prices.length > 0);
+        const priced = found.products
+          .filter(product => product.prices.length > 0)
+          .map(product => ({ ...product, url: taggedUrl('find_product_prices', product.url) }));
         return ok(priced.length > 0 ? 'Prices by chain, cheapest first.' : 'No product with a current price was found.', {
           products: priced,
         });
@@ -129,7 +132,10 @@ function registerCityBasket(server: McpServer, api: ShukalApi): void {
       read(async () => {
         const found = await api.get(citySchema, '/mcp-public/cities', { query: { q: city } });
         const any = found.branches.length + found.nearby.length > 0;
-        return ok(any ? 'Basket totals, cheapest first.' : 'No branch there has current prices for the whole basket.', found);
+        return ok(any ? 'Basket totals, cheapest first.' : 'No branch there has current prices for the whole basket.', {
+          ...found,
+          url: taggedUrl('get_city_basket_prices', found.url),
+        });
       }),
   );
 }
@@ -149,6 +155,7 @@ function registerFreshPrices(server: McpServer, api: ShukalApi): void {
         const found = await api.get(freshSchema, '/mcp-public/fresh', { query: { q: item } });
         return ok(found.prices.length > 0 ? 'Prices per kilogram, cheapest first.' : 'No current price is known.', {
           ...found,
+          url: taggedUrl('get_fresh_prices', found.url),
           unit: 'kg',
         });
       }),

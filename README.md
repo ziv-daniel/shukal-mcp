@@ -157,7 +157,7 @@ The Events part of the SDK is experimental, so `@modelcontextprotocol/server` is
 **A link to the answer on Shukal.** With `AUTHORIZATION_SERVER_URL` set, an answer carries `viewOnShukal`: the public page
 of a product that has one, else the signed-in screen of the list (or lists, area, people, account) it is about. A list opens
 only for people on it, after they sign in. A comparison is not kept by Shukal, so its link opens the list. The address
-holds the list's id and the tool's name (`utm_source=mcp`), never a token, a name or content. No link: an answer that
+holds the list's id, the tool's name (`utm_campaign`) and the host of the connected assistant (`utm_source`; `mcp` when it is not known), never a token, a name or content. No link: an answer that
 already is one for another person, an error, and an answer with no page of its own.
 
 **One related feature.** An answer names one other tool that fits it, `relatedFeature: {id, tool, feature}`, as a fact and
@@ -200,6 +200,7 @@ nothing else: no list, account or write tool, prompt or resource exists there.
 | `get_usage_guide` | How to use the three tools above. Calls nothing. |
 
 - Every price carries its chain and the time it was checked; a price without either is left out.
+- The `url` of an answer carries the same tags as `viewOnShukal`, with `utm_source=mcp`.
 - An `Authorization` header is ignored: never read, never answered with a challenge, never passed on. Neither are
   cookies.
 - It has its own limits, per client address and for all callers together, apart from those of `/mcp`.

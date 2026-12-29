@@ -106,9 +106,7 @@ export interface AppOptions {
 export function createApp(config: Config, options: AppOptions = {}): Server {
   const refs = new RefSigner(config.refSecret);
   const limiter = new RateLimiter();
-  // Shukal's own origin is its sign-in's: the site and the authorization server are one.
   const suggestions = new Suggestions();
-  const links = siteLinks(config.authorizationServer);
   const apiFor = (token: string | undefined, forward: Record<string, string>) =>
     new ShukalApi({
       baseUrl: config.apiBaseUrl,
@@ -128,7 +126,8 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
         refs,
         confirmRefs: RefSigner.forToken(authInfo?.token ?? '', config.forwardSecret),
         compareTimeoutMs: config.compareTimeoutMs,
-        links,
+        // Shukal's own origin is its sign-in's: the site and the authorization server are one.
+        links: siteLinks(config.authorizationServer, authInfo?.extra?.client as string | undefined),
         suggestions: suggestions.of(authInfo?.token || undefined),
       }),
     MAX_BODY,
@@ -197,17 +196,19 @@ export function createApp(config: Config, options: AppOptions = {}): Server {
     // body is discarded; any status but 401 (or no answer) serves the request, and the tools report the rest.
     // ponytail: one upstream call per soat_ request; cache a positive answer per token hash if latency matters.
     const oauth = token?.startsWith('soat_') ?? false;
+    let assistant: string | undefined;
     if (config.authorizationServer && oauth) {
       const timeoutMs = Math.min(PRECHECK_TIMEOUT_MS, config.timeoutMs);
-      const status = await apiFor(token, forward).status('/v1/entitlements', timeoutMs);
-      if (status === 401) return challenge(res, config, req, 'invalid_token');
+      const found = await apiFor(token, forward).probe('/v1/entitlements', timeoutMs);
+      assistant = found.client;
+      if (found.status === 401) return challenge(res, config, req, 'invalid_token');
     }
     const name = mcpName(req);
     if (!token && req.headers['mcp-method'] === 'tools/call' && name !== undefined && !PUBLIC_TOOLS.has(name))
       return challenge(res, config, req);
 
     // Pass-through only: the token is never verified, stored or logged here. Shukal verifies it on every API call.
-    const auth: AuthInfo = { token: token ?? '', clientId: oauth ? 'shukal-oauth' : 'shukal-pat', scopes: [], extra: { forward } };
+    const auth: AuthInfo = { token: token ?? '', clientId: oauth ? 'shukal-oauth' : 'shukal-pat', scopes: [], extra: { forward, client: assistant } };
     (req as IncomingMessage & { auth?: AuthInfo }).auth = auth;
     await serveMcp(req, res);
   }
