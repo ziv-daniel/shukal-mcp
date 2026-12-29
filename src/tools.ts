@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { listEvents } from './events.js';
 import { AUTH_REQUIRED_MESSAGE, ToolRefusal, toToolError } from './errors.js';
 import { BASKET_LINK, basketLink, OWN_BASKET } from './basket-link.js';
+import { checkedDealView, dealsView } from './line-deals.js';
 import { listScreen, withLink, type SiteLinks } from './links.js';
 import { priceAnswer, sourceOf } from './source.js';
 import { withRelated, type OwnSuggestions } from './related.js';
@@ -159,6 +160,7 @@ function storeView(store: StoreBasket) {
     missingProductIds: store.missingProductIds,
     oldPricesAt: store.oldPricesAt,
     stalePriceLines: store.lines.filter(line => line.stale).length,
+    deals: dealsView(store.lines),
     substitutedLines: store.lines
       .filter(line => line.smartSwap)
       .map(line => ({ productId: line.productId, substituteProductId: line.smartSwap?.substituteProductId })),
@@ -532,7 +534,8 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       description:
         'The price of one product at the stores of the user\'s saved area and chosen chains, cheapest first, deals ' +
         'included, with the area\'s cheapest price per day for up to 30 days. Needs no list and uses no comparison ' +
-        'from the quota; up to 60 checks an hour. For a whole list use compare_prices.',
+        'from the quota; up to 60 checks an hour. `deal` is the deal in a store\'s price, `dealWithMore` one that a larger ' +
+        'quantity reaches. For a whole list use compare_prices.',
       inputSchema: z.object({
         productId: z.string().min(1).max(160).describe('A productId from search_products or get_list.'),
         maxStores: z.number().int().min(1).max(25).default(10),
@@ -555,7 +558,9 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         hasList: checked.hasList,
         area: { city: cityOf(checked.area.label), radiusKm: checked.area.radiusKm },
         storeCount: stores.length,
-        stores: stores.slice(0, maxStores).map(store => ({ ...placeView(store), price: shekels(store.priceAgorot) })),
+        stores: stores
+          .slice(0, maxStores)
+          .map(store => ({ ...placeView(store), price: shekels(store.priceAgorot), ...checkedDealView(store) })),
         cheapestPerDay: history.series.map(price => `₪${price.toFixed(2)}`),
         notInCurrentPriceList: lastPriceStores
           .slice(0, maxStores)
@@ -591,7 +596,9 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       description:
         'Compares the list across the stores of the user\'s saved area. Each call uses one comparison from the ' +
         'user\'s quota. First call get_quota, tell the user how many comparisons remain, and get an explicit yes for ' +
-        'this comparison; only then call with confirmQuotaUse: true. Read get_usage_guide before comparing.',
+        'this comparison; only then call with confirmQuotaUse: true. `deals` of a store: what a deal saves on the listed ' +
+        'quantity, what is missing for one, and a lower price on a deal at another chain. Read get_usage_guide before ' +
+        'comparing.',
       inputSchema: z.object({
         listId,
         confirmQuotaUse: z

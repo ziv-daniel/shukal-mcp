@@ -1,7 +1,7 @@
 ---
 name: shukal-compare-prices
 description: Use when the human wants to know where a Shukal list is cheapest or what it costs at nearby supermarkets. Every comparison uses one of the human's limited comparisons, so this skill requires a quota check and an explicit yes before each one.
-version: 1.5.0
+version: 1.6.0
 ---
 
 # Price comparison with a quota warning and explicit approval
@@ -21,7 +21,9 @@ address, use the same allowance when they connect from it.
 needs no list, uses no comparison and needs no yes; up to 60 checks an hour. Show `stores` cheapest first, as the price
 of one unit (one kilogram for a product sold by weight). Keep `notInCurrentPriceList` apart: the product is not in those
 stores' current price list, so say "מחיר אחרון" and never call one of them the cheapest. `cheapestPerDay` is the
-area's cheapest price per day, oldest first and today last. At `PRICE_CHECK_LIMIT`, say when the next check is possible.
+area's cheapest price per day, oldest first and today last. `deal` is the deal in a store's price, with `priceWithoutDeal`;
+name its condition (`needsUnits`, `membersOnly`, `minimumPurchase`, `lastDay`). `dealWithMore` is not in the price: it is what the
+price becomes with `missingQuantity` more. At `PRICE_CHECK_LIMIT`, say when the next check is possible.
 
 `get_list_recommendation` gives the store Shukal last recommended for the household's main list. It uses no comparison and
 is often empty (the human turns it on in the app, and any change to the list clears it). It is an earlier result: for
@@ -72,6 +74,9 @@ Do not check every item of a list one by one in place of a comparison. If severa
   `substituteProductId`, without names).
 - `partial`: up to three stores that lack some items, with `pricedSubtotal` (the items they do have) and
   `missingProductIds`. They carry the same fields as `complete` stores.
+- `deals` of a store, for the lines that have one: `savingInTotal` is what the deal takes off the listed quantity, already in
+  the total. `missingQuantity` is how much more reaches a deal that is not in the total. `lowerAtAnotherChain` is the same
+  product on a deal at another store of this comparison, at least 2 shekels a unit lower.
 - `eligibleStoreCount`, `warnings` and `quotaLeft`. Only some stores are returned when `eligibleStoreCount` is higher.
 - `noChains: true`: the human has no chains selected in Shukal. No comparison ran and none was used; say so. A
   `CITY_CENTER_DISTANCE` warning means some distances are measured to the city centre and are approximate.
@@ -85,8 +90,10 @@ Present it like this:
    to the list from `get_list`). Never compare a partial subtotal with a complete total as if they were the same basket.
 4. Lines priced with a saved substitute: the original's name from `get_list`, and the substitute's name only if an
    earlier result in the conversation gave it. Never guess it.
-5. Comparisons left (`quotaLeft`).
-6. Next steps, as offers: replace a missing product (`shukal-build-and-update-lists`, section C), or change the area
+5. The deals that matter to the choice, with their condition. A larger quantity is the human's decision: say what it saves
+   and what it asks for, and never change the list for a deal on your own.
+6. Comparisons left (`quotaLeft`).
+7. Next steps, as offers: replace a missing product (`shukal-build-and-update-lists`, section C), or change the area
    in Shukal settings.
 
 A store with `oldPricesAt` has a price file more than 72 hours old. Show it after the other stores, with that date next to

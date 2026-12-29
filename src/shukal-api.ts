@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { lineDealFields, storeDealFields } from './line-deals.js';
 import type { OwnSuggestions } from './related.js';
 
 /** The Shukal API's error envelope: `{error:{code,message,details?}}`. */
@@ -262,6 +263,7 @@ const comparisonLineSchema = z.object({
   stale: z.boolean().default(false),
   missingReason: z.string().nullable().default(null),
   smartSwap: z.object({ substituteProductId: z.string() }).optional(),
+  ...lineDealFields,
 });
 const storeBasketSchema = z.object({
   storeId: z.string(),
@@ -356,7 +358,7 @@ export const priceCheckSchema = z.object({
   product: productSchema,
   inactive: z.boolean(),
   area: z.object({ label: z.string(), radiusKm: z.number().optional() }),
-  stores: z.array(priceCheckPlaceSchema.extend({ priceAgorot: z.number().int(), checkedAt: z.string().optional() })),
+  stores: z.array(priceCheckPlaceSchema.extend({ priceAgorot: z.number().int(), checkedAt: z.string().optional(), ...storeDealFields })),
   /** The area's cheapest price per day in shekels, oldest first, today last. */
   history: z.object({ days: z.number().int(), series: z.array(z.number()) }),
   lastPriceStores: z.array(priceCheckPlaceSchema.extend({ lastPriceAgorot: z.number().int() })).default([]),
