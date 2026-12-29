@@ -106,7 +106,8 @@ const MAX_ASSISTANT = 120;
 
 /**
  * What goes with an anonymous price call: the secret, which opens Shukal's price routes, and the name and the country of
- * the assistant for the one line Shukal writes per question. No token, and no caller address, ever goes with it.
+ * the assistant for the one line Shukal writes per question. No token, and no caller address, ever goes with it. A client
+ * of an older protocol gives its name in `initialize` alone, and no caller is remembered here: its User-Agent names it.
  */
 function askerHeaders(config: Config, from: Headers | undefined, clientName: string | undefined): Record<string, string> {
   if (!config.forwardSecret) return {};

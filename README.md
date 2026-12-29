@@ -210,8 +210,8 @@ nothing else: no list, account or write tool, prompt or resource exists there.
   once with the prices; this server only passes them on (`src/line-deals.ts`).
 - An `Authorization` header is ignored: never read, never answered with a challenge, never passed on. Neither are
   cookies.
-- With each price question go to Shukal the name the assistant gives itself (its MCP client name and User-Agent, 120
-  characters at most) and the two-letter country that Shukal's own proxy named. Shukal keeps a name of a fixed list and the
+- With each price question go to Shukal the name the assistant gives itself (its User-Agent and, on protocol
+  2026-07-28, which sends it with every call, its MCP client name; 120 characters at most) and the two-letter country that Shukal's own proxy named. Shukal keeps a name of a fixed list and the
   country, never the question or the caller's address.
 - It has its own limits, per client address and for all callers together, apart from those of `/mcp`.
 - It needs both `PUBLIC_MCP_ENABLED=true` and `SHUKAL_FORWARD_SECRET`: Shukal answers these calls only with that
