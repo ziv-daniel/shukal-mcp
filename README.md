@@ -206,6 +206,8 @@ nothing else: no list, account or write tool, prompt or resource exists there.
 - An answer with a price opens with `Source: שוק-קל, checked <day in Israel>, <page>`, also as `source` in its data (the same
   for `check_product_price` and `compare_prices` on `/mcp`). `onThePage` holds up to three facts counted on that page which
   the answer does not hold; it is left out when there are none. These lines state facts and ask nothing of the assistant.
+- The deals of `check_product_price` and `compare_prices` on `/mcp` (`deal`, `dealWithMore`, `deals`) are Shukal's own, worked out
+  once with the prices; this server only passes them on (`src/line-deals.ts`).
 - An `Authorization` header is ignored: never read, never answered with a challenge, never passed on. Neither are
   cookies.
 - It has its own limits, per client address and for all callers together, apart from those of `/mcp`.
