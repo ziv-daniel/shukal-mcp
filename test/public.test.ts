@@ -156,6 +156,82 @@ describe('every price has a chain and a date', () => {
   });
 });
 
+describe('find_product_prices: the leading price, deals and a city', () => {
+  const deal = { needsUnits: 2, unitPriceAgorot: 500, totalAgorot: 1000, lastDay: '2027-01-01', terms: '2 יחידות ב־10 ₪' };
+  const lead = { priceAgorot: 500, chain: 'רמי לוי', cheapest: true, checkedAt: DAY, deal };
+  const inCity = {
+    name: 'חיפה',
+    url: 'https://shukal.co.il/p/x?city=4000',
+    cheapestKnown: true,
+    prices: [
+      { chain: 'ויקטורי', priceAgorot: 550, shelfAgorot: 620, checkedAt: DAY, deal },
+      { chain: 'רמי לוי', priceAgorot: 600, shelfAgorot: 600, checkedAt: DAY },
+      { chain: 'שופרסל', priceAgorot: 500, shelfAgorot: 500, checkedAt: null },
+    ],
+  };
+  const product = (more: object) => ({
+    name: 'חלב 3%',
+    brand: 'תנובה',
+    pack: '1 ליטר',
+    url: 'https://shukal.co.il/p/x',
+    prices: [chainPrice()],
+    ...more,
+  });
+  const ask = async (body: object, args: object = {}) => {
+    const { publicUrl, api } = await serve({ 'GET /mcp-public/products': () => ({ body }) });
+    const { result } = await (
+      await rawPost(publicUrl, 'tools/call', call('find_product_prices', { query: 'חלב', ...args }))
+    ).json();
+    return { result, data: result.structuredContent, sent: api.calls };
+  };
+
+  it('gives the price the page leads with, and what its deal asks for', async () => {
+    const { data } = await ask({ products: [product({ lead })] });
+    expect(data.products[0].lead).toMatchObject({
+      price: '₪5.00',
+      chain: 'רמי לוי',
+      cheapest: true,
+      checkedAt: DAY,
+      deal: { needsUnits: 2, unitPrice: '₪5.00', totalForUnits: '₪10.00', lastDay: '2027-01-01', terms: deal.terms },
+    });
+    expect(data.products[0]).not.toHaveProperty('city');
+  });
+
+  it('keeps a price of a few branches and one of an old file apart from the lead', async () => {
+    const lower = { priceAgorot: 400, chain: 'ויקטורי', branches: 2 };
+    const old = { ...lead, cheapest: false, tooOldToCompare: true, lowerAtSomeBranches: lower };
+    const { data } = await ask({ products: [product({ lead: old })] });
+    expect(data.products[0].lead).toMatchObject({
+      cheapest: false,
+      tooOldToCompare: true,
+      lowerAtSomeBranches: { price: '₪4.00', chain: 'ויקטורי', branches: 2 },
+    });
+  });
+
+  it('asks for the city, and gives its dated prices with the page of that city', async () => {
+    const { data, sent } = await ask({ products: [product({ lead, city: inCity })] }, { city: 'חיפה' });
+    expect(Object.fromEntries(sent.at(-1)!.query)).toEqual({ q: 'חלב', city: 'חיפה' });
+    const { city: there } = data.products[0];
+    expect(there.prices).toMatchObject([
+      { chain: 'ויקטורי', price: '₪5.50', priceWithoutDeal: '₪6.20' },
+      { chain: 'רמי לוי', price: '₪6.00' },
+    ]);
+    expect(Object.fromEntries(new URL(there.url).searchParams)).toMatchObject({ city: '4000', utm_source: 'mcp' });
+  });
+
+  it('says that a city is not known, and still answers for the whole country', async () => {
+    const { result, data } = await ask({ products: [product({ lead })], unknownCity: { known: ['חיפה'] } }, { city: 'אטלנטיס' });
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain('No prices for a city by that name');
+    expect(data.unknownCity.known).toEqual(['חיפה']);
+  });
+
+  it('answers the shelf prices of an API that gives no lead, or one it cannot read', async () => {
+    const { data } = await ask({ products: [product({}), product({ lead: { price: 'x' } })] });
+    expect(data.products.map((found: { prices: unknown[] }) => found.prices.length)).toEqual([1, 1]);
+  });
+});
+
 describe('the page of an answer', () => {
   it.each([
     ['find_product_prices', { query: 'חלב' }],
