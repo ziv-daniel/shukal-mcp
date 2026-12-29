@@ -146,6 +146,7 @@ The Events part of the SDK is experimental, so `@modelcontextprotocol/server` is
 | `cancel_substitute` | Undo a saved substitute. | yes | |
 | `get_quota` | Comparisons left this hour and today. | yes | |
 | `check_product_price` | The price of one product at the stores of the user's area, cheapest first. Uses no comparison; up to 60 an hour. | yes | |
+| `create_basket_link` | A link that opens a basket of up to 15 products (a `productRef` or a barcode each), where the person compares it in their city. Saves nothing, compares nothing, gives no price. | yes | |
 | `get_list_recommendation` | The store Shukal last recommended for the main list, if one holds for the list as it is. | yes | |
 | `find_store_on_the_way` | Price the list at stores on the way between two towns, with the detour. Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
 | `find_nearest_store` | The closest store outside the area with a price for one item of a list. Uses no comparison. | yes | |
@@ -197,6 +198,7 @@ nothing else: no list, account or write tool, prompt or resource exists there.
 | `find_product_prices` | Up to three packaged products matching a name or barcode, each with the price its page leads with (deals open to everyone included), every chain's lowest and highest shelf price and, with an optional `city`, each chain's price there. |
 | `get_city_basket_prices` | What one fixed basket of basic groceries costs at the branches of a city, cheapest first. |
 | `get_fresh_prices` | The price per kilogram of a fresh fruit, vegetable, meat, chicken or fish item at each chain. |
+| `create_basket_link` | A link that opens a ready basket of up to 15 products (a barcode, or the `url` of a product from the tools above), where the person compares it in their city. No price. |
 | `get_usage_guide` | How to use the three tools above. Calls nothing. |
 
 - Every price carries its chain and the time it was checked; a price without either is left out.
@@ -235,7 +237,7 @@ same names (`prompts/list`, `prompts/get`), or resources `skill://<name>/SKILL.m
   need the person's own answer to an elicitation, never the model's. An answer is bound to the list's revision and
   expires after 5 minutes, so it cannot be replayed.
 - **Keep per-call approval on state-changing tools.** Auto-approve at most the read-only ones (`readOnlyHint: true`):
-  `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`, `check_product_price`,
+  `search_products`, `list_lists`, `get_list`, `find_substitutes`, `get_quota`, `check_product_price`, `create_basket_link`,
   `browse_department`, `list_recent_items`, `list_price_checks`, `list_household_phrases`, `search_all_brands`, `get_shopping_settings`, `get_list_recommendation`,
   `list_shared_changes`, `get_usage_guide`. Every
   other tool changes something:

@@ -10,7 +10,7 @@ afterEach(async () => {
 /** A fake forwarding secret, never a real one. */
 const SECRET = `fwd_${'P'.repeat(40)}`;
 const ON = { PUBLIC_MCP_ENABLED: 'true', SHUKAL_FORWARD_SECRET: SECRET };
-const PUBLIC_NAMES = ['find_product_prices', 'get_city_basket_prices', 'get_fresh_prices', 'get_usage_guide'];
+const PUBLIC_NAMES = ['create_basket_link', 'find_product_prices', 'get_city_basket_prices', 'get_fresh_prices', 'get_usage_guide'];
 const DAY = '2026-12-21T06:00:00.000Z';
 const OLDER = '2026-12-20T06:00:00.000Z';
 const chainPrice = (extra: Record<string, unknown> = {}) => ({
@@ -316,7 +316,7 @@ describe('/mcp is the same with the public path on', () => {
   it('lists the same tools and still challenges a call without a token', async () => {
     const { url } = await serve();
     const names = await toolNames(await rawPost(url, 'tools/list', {}));
-    expect(names).toHaveLength(34);
+    expect(names).toHaveLength(35);
     expect(names).not.toContain('find_product_prices');
     const refused = await rawPost(url, 'tools/call', call('list_lists'));
     expect(refused.status).toBe(401);

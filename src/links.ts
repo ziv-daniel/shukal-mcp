@@ -9,6 +9,8 @@ export type SiteLinks = {
   screen: (tool: string, route: string) => string;
   /** The link of a product page path the API sent, or undefined when it sent none (few chains sell the product). */
   page: (tool: string, path: string | undefined) => string | undefined;
+  /** An address Shukal sent whole, with the tags. */
+  tagged: (tool: string, address: string) => string;
 };
 
 /** The `utm_source` of a link when the assistant is not known: an access key, or no account at all. */
@@ -24,9 +26,9 @@ const tagsFrom = (source: string | undefined) => (tool: string) => ({
 });
 
 /** The address of a page Shukal sent whole, with the tags of an answer to a caller without an account. */
-export function taggedUrl(tool: string, address: string): string {
+export function taggedUrl(tool: string, address: string, source?: string): string {
   const url = new URL(address);
-  for (const [name, value] of Object.entries(tagsFrom(undefined)(tool))) url.searchParams.set(name, value);
+  for (const [name, value] of Object.entries(tagsFrom(source)(tool))) url.searchParams.set(name, value);
   return url.href;
 }
 
@@ -44,6 +46,7 @@ export function siteLinks(origin: string | undefined, source?: string): SiteLink
     // auth=login: a signed-out person gets the sign-in form and then the screen of the link; a signed-in one, the screen.
     screen: (tool, route) => link('/', { auth: 'login', ...tags(tool) }, route),
     page: (tool, path) => (path && PRODUCT_PAGE.test(path) ? link(path, tags(tool)) : undefined),
+    tagged: (tool, address) => taggedUrl(tool, address, source),
   };
 }
 

@@ -142,7 +142,7 @@ describe('after a price check', () => {
     const data = { hasList };
     return withRelated('check_product_price', { content: [{ type: 'text', text: 'x\n{}' }], structuredContent: data }).related?.tool;
   };
-  it('names a comparison to a person with a list, and a first list to one without', () => {
-    expect([after(true), after(false), after()]).toEqual(['compare_prices', 'create_list', 'create_list']);
+  it('names a comparison to a person with a list, and a ready basket to one without', () => {
+    expect([after(true), after(false), after()]).toEqual(['compare_prices', 'create_basket_link', 'create_basket_link']);
   });
 });

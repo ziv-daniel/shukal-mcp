@@ -52,7 +52,8 @@ export interface ShukalApiOptions {
 }
 
 export interface CallOptions {
-  query?: Record<string, string>;
+  /** A list repeats its key once per value. */
+  query?: Record<string, string | string[]>;
   body?: unknown;
   headers?: Record<string, string>;
   timeoutMs?: number;
@@ -151,7 +152,8 @@ export class ShukalApi {
     const url = new URL(path, this.options.baseUrl);
     // The upstream is fixed by configuration: a path that would resolve to another origin is never fetched.
     if (url.origin !== this.options.baseUrl.origin) throw new Error('Refused: path leaves the Shukal API');
-    for (const [key, value] of Object.entries(call.query ?? {})) url.searchParams.set(key, value);
+    for (const [key, value] of Object.entries(call.query ?? {}))
+      for (const each of [value].flat()) url.searchParams.append(key, each);
     const headers: Record<string, string> = {
       accept: 'application/json',
       'user-agent': this.options.userAgent,
