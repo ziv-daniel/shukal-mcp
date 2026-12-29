@@ -152,6 +152,6 @@ it('the pre-check gives up after its own timeout and reports no status', async (
     new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
   const api = new ShukalApi({ baseUrl: new URL('https://api.shukal.test'), timeoutMs: 60_000, userAgent: 't', fetch: hang });
   const started = Date.now();
-  expect(await api.status('/v1/entitlements', 50)).toBeNull();
+  expect(await api.probe('/v1/entitlements', 50)).toEqual({ status: null });
   expect(Date.now() - started).toBeLessThan(2_000);
 });

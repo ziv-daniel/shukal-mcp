@@ -156,6 +156,21 @@ describe('every price has a chain and a date', () => {
   });
 });
 
+describe('the page of an answer', () => {
+  it.each([
+    ['find_product_prices', { query: 'חלב' }],
+    ['get_city_basket_prices', { city: 'שדרות' }],
+    ['get_fresh_prices', { item: 'עגבניה' }],
+  ])('%s says that an assistant sent the visitor, and nothing of what was asked', async (name, args) => {
+    const { publicUrl } = await serve();
+    const { result } = await (await rawPost(publicUrl, 'tools/call', call(name, args))).json();
+    const data = result.structuredContent;
+    const { url } = data.products?.[0] ?? data;
+    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({ utm_source: 'mcp', utm_medium: 'assistant', utm_campaign: name });
+    expect(textOf(result)).toContain(url);
+  });
+});
+
 describe('failures', () => {
   it('offers the names Shukal knows for an unknown city', async () => {
     const details = { known: ['שדרות', 'אשקלון'] };

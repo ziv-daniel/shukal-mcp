@@ -3,7 +3,7 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 /**
  * The page on Shukal that shows what a tool answered, sent as plain data (`viewOnShukal`). A public product page for
  * products, the signed-in screen for everything of the user's own: it opens only for a signed-in person who may see it,
- * and an address holds no token, name or content. The tags say that the visit came from an assistant, and from which tool.
+ * and an address holds no token, name or content. The tags say which assistant the visit came from, and which tool.
  */
 export type SiteLinks = {
   screen: (tool: string, route: string) => string;
@@ -11,11 +11,29 @@ export type SiteLinks = {
   page: (tool: string, path: string | undefined) => string | undefined;
 };
 
-const PRODUCT_PAGE = /^\/p\/[a-z0-9-]+$/u;
-const tags = (tool: string) => ({ utm_source: 'mcp', utm_medium: 'assistant', utm_campaign: tool });
+/** The `utm_source` of a link when the assistant is not known: an access key, or no account at all. */
+const UNKNOWN_SOURCE = 'mcp';
+/** A registered client's web host, as Shukal names it. A program on the user's own computer (`localhost`) has none. */
+const WEB_HOST = /^(?=.{4,80}$)(?:[a-z0-9-]+\.)+[a-z]{2,24}$/u;
 
-export function siteLinks(origin: string | undefined): SiteLinks | undefined {
+const PRODUCT_PAGE = /^\/p\/[a-z0-9-]+$/u;
+const tagsFrom = (source: string | undefined) => (tool: string) => ({
+  utm_source: source && WEB_HOST.test(source) ? source : UNKNOWN_SOURCE,
+  utm_medium: 'assistant',
+  utm_campaign: tool,
+});
+
+/** The address of a page Shukal sent whole, with the tags of an answer to a caller without an account. */
+export function taggedUrl(tool: string, address: string): string {
+  const url = new URL(address);
+  for (const [name, value] of Object.entries(tagsFrom(undefined)(tool))) url.searchParams.set(name, value);
+  return url.href;
+}
+
+/** `source`: the host of the assistant the user connected, when Shukal named one. */
+export function siteLinks(origin: string | undefined, source?: string): SiteLinks | undefined {
   if (!origin) return undefined;
+  const tags = tagsFrom(source);
   const link = (path: string, query: Record<string, string>, hash = '') => {
     const url = new URL(path, origin);
     url.search = new URLSearchParams(query).toString();
