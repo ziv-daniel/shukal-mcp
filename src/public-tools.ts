@@ -4,12 +4,13 @@ import { ToolRefusal, toToolError } from './errors.js';
 import { ShukalApiError, ShukalUnavailableError, type ShukalApi } from './shukal-api.js';
 import { taggedUrl } from './links.js';
 import { cityOffer, complete, leadPrice, onPage, time } from './public-offers.js';
+import { BASKET_LINK, basketLink, PUBLIC_BASKET } from './basket-link.js';
 import { onThePage, priceAnswer, sourceOf } from './source.js';
 import { ok, shekels } from './tool-kit.js';
 import { READ, SERVER_NAME, SERVER_VERSION } from './tools.js';
 
 /**
- * The anonymous server of `/mcp/public`: three read-only price tools and a usage guide, on an `McpServer` of its own,
+ * The anonymous server of `/mcp/public`: three read-only price tools, a basket link and a usage guide, on an `McpServer` of its own,
  * so no list, account or write tool is reachable there by any name. It reads what Shukal's public pages show.
  */
 const INSTRUCTIONS = [
@@ -25,6 +26,7 @@ const GUIDE = `# Shukal public prices
 - find_product_prices: the price of a packaged product at each chain. Search in Hebrew, by name and brand, or by barcode. Add the city when the user said where they shop.
 - get_city_basket_prices: what one fixed basket of basic groceries costs at the branches of a city, cheapest first. It is not the price of a single product.
 - get_fresh_prices: the price per kilogram of a fruit, vegetable, meat, chicken or fish item at each chain.
+- create_basket_link: a link that opens a ready basket of up to 15 products, where the person compares it in their city. Nothing is compared by the call, and it gives no price.
 
 Rules:
 
@@ -203,6 +205,12 @@ function registerFreshPrices(server: McpServer, api: ShukalApi): void {
   );
 }
 
+function registerBasketLink(server: McpServer, api: ShukalApi): void {
+  server.registerTool(BASKET_LINK, { ...PUBLIC_BASKET, annotations: READ }, ({ items }) =>
+    read(() => basketLink({ api }, items)),
+  );
+}
+
 function registerGuide(server: McpServer): void {
   server.registerTool(
     'get_usage_guide',
@@ -221,6 +229,7 @@ export function createPublicServer(api: ShukalApi): McpServer {
   registerProductPrices(server, api);
   registerCityBasket(server, api);
   registerFreshPrices(server, api);
+  registerBasketLink(server, api);
   registerGuide(server);
   return server;
 }

@@ -4,6 +4,7 @@ import { APPROVAL_HEADER, askIfAllowed, logConfirm, personConfirms, stale, type 
 import { z } from 'zod';
 import { listEvents } from './events.js';
 import { AUTH_REQUIRED_MESSAGE, ToolRefusal, toToolError } from './errors.js';
+import { BASKET_LINK, basketLink, OWN_BASKET } from './basket-link.js';
 import { listScreen, withLink, type SiteLinks } from './links.js';
 import { priceAnswer, sourceOf } from './source.js';
 import { withRelated, type OwnSuggestions } from './related.js';
@@ -80,6 +81,7 @@ export const ANNOTATIONS: Record<string, typeof READ> = {
   find_substitutes: READ,
   get_quota: READ,
   check_product_price: READ,
+  create_basket_link: READ,
   browse_department: READ,
   list_recent_items: READ,
   list_price_checks: READ,
@@ -562,6 +564,8 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       return stores.length > 0 ? priceAnswer(summary, data, source) : ok(summary, data);
     },
   );
+
+  tool(BASKET_LINK, OWN_BASKET, async ({ items }) => basketLink({ api, refs, links }, items));
 
   const readQuota = async () => {
     const { comparisons, plan, quota } = await api.get(entitlementsSchema, '/v1/entitlements');
