@@ -1,7 +1,7 @@
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { ToolRefusal, toToolError } from './errors.js';
-import { ShukalUnavailableError, type ShukalApi } from './shukal-api.js';
+import { ShukalApiError, ShukalUnavailableError, type ShukalApi } from './shukal-api.js';
 import { taggedUrl } from './links.js';
 import { cityOffer, complete, leadPrice, time } from './public-offers.js';
 import { ok, shekels } from './tool-kit.js';
@@ -113,6 +113,18 @@ function productsText(any: boolean, unknownCity: boolean): string {
   return unknownCity ? `No prices for a city by that name; these are for the whole country, and known lists city names. ${lead}` : lead;
 }
 
+/** An API that does not take a city yet refuses it (422): the whole country is answered then, as for an unknown city. */
+async function askProducts(api: ShukalApi, q: string, city?: string): Promise<z.infer<typeof productsSchema>> {
+  const ask = (query: Record<string, string>) => api.get(productsSchema, '/mcp-public/products', { query });
+  if (!city) return ask({ q });
+  try {
+    return await ask({ q, city });
+  } catch (error) {
+    if (!(error instanceof ShukalApiError) || error.status !== 422) throw error;
+    return { ...(await ask({ q })), unknownCity: { known: [] } };
+  }
+}
+
 function registerProductPrices(server: McpServer, api: ShukalApi): void {
   server.registerTool(
     'find_product_prices',
@@ -128,7 +140,7 @@ function registerProductPrices(server: McpServer, api: ShukalApi): void {
     },
     ({ query: q, city: asked }) =>
       read(async () => {
-        const { products, unknownCity } = await api.get(productsSchema, '/mcp-public/products', { query: { q, ...(asked && { city: asked }) } });
+        const { products, unknownCity } = await askProducts(api, q, asked);
         const priced = products.filter(product => product.prices.length > 0).map(tagged);
         return ok(productsText(priced.length > 0, unknownCity !== undefined), { products: priced, unknownCity });
       }),

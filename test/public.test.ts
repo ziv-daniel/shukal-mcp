@@ -226,6 +226,18 @@ describe('find_product_prices: the leading price, deals and a city', () => {
     expect(data.unknownCity.known).toEqual(['חיפה']);
   });
 
+  it('answers for the whole country when the API does not take a city yet', async () => {
+    const refusal = { error: { code: 'VALIDATION_ERROR', message: 'x' } };
+    const { publicUrl } = await serve({
+      'GET /mcp-public/products': ({ query }) =>
+        query.has('city') ? { status: 422, body: refusal } : { body: { products: [product({})] } },
+    });
+    const args = { query: 'חלב', city: 'חיפה' };
+    const { result } = await (await rawPost(publicUrl, 'tools/call', call('find_product_prices', args))).json();
+    expect(result.structuredContent.products).toHaveLength(1);
+    expect(textOf(result)).toContain('No prices for a city by that name');
+  });
+
   it('answers the shelf prices of an API that gives no lead, or one it cannot read', async () => {
     const { data } = await ask({ products: [product({}), product({ lead: { price: 'x' } })] });
     expect(data.products.map((found: { prices: unknown[] }) => found.prices.length)).toEqual([1, 1]);
