@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { connect, lastPriceStore, priceCheck, startServer, TOKEN } from './helpers.js';
+import { connect, lastPriceStore, line, list, LIST_ID, priceCheck, startServer, TOKEN } from './helpers.js';
 
 let close: (() => Promise<void>) | undefined;
 afterEach(() => close?.());
@@ -87,5 +87,82 @@ describe('the chains of a checked price', () => {
     const named = await check({ chain: 'חצי חינם' }, body);
     expect(last(named)).toEqual(['c', 'd', 'e']);
     expect(named.structuredContent.stores).toEqual([]);
+  });
+});
+
+describe('the chains of a comparison', () => {
+  const apple = { productId: 'gtin:2', name: 'תפוח', quantity: 1, lineTotalAgorot: 100, missingReason: null };
+  const basket = (chainName: string, count: number, totalAgorot: number, extra: object = {}) =>
+    branches(chainName, count, 0, { storeName: 'סניף', totalAgorot, subtotalAgorot: totalAgorot, lines: [apple], ...extra });
+  const lacking = (chainName: string, count: number, subtotalAgorot: number) =>
+    basket(chainName, count, 0, { totalAgorot: null, subtotalAgorot, missingProductIds: ['gtin:3'] });
+  const complete = [
+    ...basket('קרפור', 6, 9000),
+    ...basket('יוחננוף', 3, 9100),
+    ...basket('רמי לוי', 2, 9200),
+    ...basket('ויקטורי', 1, 8000, { oldPricesAt: OLD }),
+  ];
+  const partial = [...lacking('קרפור', 4, 8000), ...lacking('שופרסל', 2, 8100), ...lacking('חצי חינם', 1, 8200)];
+
+  async function compare(args: object = {}, body: object = {}) {
+    const server = await startServer({
+      [`GET /v1/lists/${LIST_ID}`]: () => ({ body: { list: list([line('gtin:2', 1)]) } }),
+      'POST /v1/comparisons': () => ({ body: { complete, partial, eligibleStoreCount: 19, ...body } }),
+      'GET /v1/entitlements': () => ({ body: { comparisons: null } }),
+    });
+    close = server.close;
+    const client = await connect(server.url, TOKEN);
+    const call = { name: 'compare_prices', arguments: { listId: LIST_ID, confirmQuotaUse: true, ...args } };
+    const result = (await client.callTool(call)) as any;
+    const seen = (stores: any[]) => stores.map(store => [store.chain, store.chainBranches]);
+    const data = result.structuredContent;
+    return { data, text: result.content[0].text, complete: seen(data.complete), partial: seen(data.partial) };
+  }
+
+  it('gives the cheapest store of each chain, old prices last, and partial stores only of other chains', async () => {
+    const found = await compare();
+    expect(found.complete).toEqual([['קרפור', 6], ['יוחננוף', 3], ['רמי לוי', 2], ['ויקטורי', 1]]);
+    expect(found.partial).toEqual([['שופרסל', 2], ['חצי חינם', 1]]);
+    expect(found.data.complete.map((s: any) => s.total)).toEqual(['₪90.00', '₪91.00', '₪92.00', '₪80.00']);
+    expect(found.data).toMatchObject({ eligibleStoreCount: 19, chainCount: 6 });
+    expect(found.text).toContain('19 stores of 6 chains');
+  });
+
+  it('shows stores that lack items also beside a short list', async () => {
+    const found = await compare({ maxStores: 1 });
+    expect(found.complete).toEqual([['קרפור', 6]]);
+    expect(found.partial).toHaveLength(2);
+  });
+
+  it('gives the branches of one chain, those with everything first', async () => {
+    const found = await compare({ chain: 'קרפור' });
+    expect([found.complete.length, found.partial.length]).toEqual([6, 4]);
+    expect(new Set(found.complete.map(([chain]) => chain))).toEqual(new Set(['קרפור']));
+  });
+
+  it('answers with every chain when the one asked for is not there, since the comparison was used', async () => {
+    const found = await compare({ chain: 'טיב טעם' });
+    expect(found.complete).toHaveLength(4);
+    expect(found.text).toContain('No store of the chain asked for');
+  });
+
+  it('explains a store of the split that is not the one shown for its chain', async () => {
+    const hidden = complete[1]!;
+    const stop = { storeId: hidden.storeId, lineIndexes: [0], goodsAgorot: 100 };
+    const other = { ...stop, storeId: complete[6]!.storeId };
+    const plan = { stores: [stop, other], goodsAgorot: 200, tripAgorot: 50, netAgorot: 250, km: 4, minutes: 9 };
+    const { data } = await compare({}, { plan });
+    expect(data.complete.map((s: any) => s.storeId)).not.toContain(hidden.storeId);
+    expect(data.split.stores[0]).toMatchObject({ storeId: hidden.storeId, chain: 'קרפור', address: 'הרצל 1, נתניה' });
+  });
+
+  it('spells out the deals of the first ten stores, and counts those of the rest', async () => {
+    const deal = { minQty: 2, effectiveUnitPrice: '10.00', endsOn: null, clubOnly: false };
+    const lines = [{ ...apple, deal, missingQty: 1 }];
+    const many = Array.from({ length: 11 }, (_unused, index) => basket(`רשת ${index}`, 1, 9000 + index, { lines })).flat();
+    const { data } = await compare({}, { complete: many, partial: [] });
+    expect(data.complete[9]).toMatchObject({ deals: [{ missingQuantity: 1 }] });
+    expect(data.complete[10]).toMatchObject({ dealCount: 1 });
+    expect(data.complete[10].deals).toBeUndefined();
   });
 });

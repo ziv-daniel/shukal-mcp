@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { listEvents } from './events.js';
 import { AUTH_REQUIRED_MESSAGE, ToolRefusal, toToolError } from './errors.js';
 import { BASKET_LINK, basketLink, OWN_BASKET } from './basket-link.js';
-import { branchesOf, onePerChain } from './chain-stores.js';
+import { chainNames, comparedStores, ofChain, onePerChain } from './chain-stores.js';
 import { checkedDealView, dealsView } from './line-deals.js';
 import { listScreen, withLink, type SiteLinks } from './links.js';
 import { priceAnswer, sourceOf } from './source.js';
@@ -123,6 +123,7 @@ const listName = z
   .max(100)
   .refine(name => [...name].length >= 3, 'A list name needs at least 3 characters.')
   .describe('3 to 100 characters.');
+const chainName = z.string().trim().min(1).max(100).optional();
 const MAX_QUANTITY = 99.999;
 const quantity = z.number().positive().max(MAX_QUANTITY).describe('Whole units, 1 to 99; a generic product sold by the kilogram takes 0.5 to 6 in steps of 0.5.');
 
@@ -149,10 +150,17 @@ function mergeAdditions(items: Addition[]): Addition[] {
 const oldestCheck = ({ lines }: StoreBasket) =>
   lines.flatMap(({ verifiedAt }) => verifiedAt ?? []).toSorted((a, b) => Date.parse(a) - Date.parse(b))[0];
 
-function storeView(store: StoreBasket) {
+/** Stores that lack items are shown even when the stores with everything fill the answer. */
+const MIN_PARTIAL = 3;
+/** The stores whose deals are spelled out, as many as an answer held before it covered every chain; the rest say how many. */
+const STORES_WITH_DEALS = 10;
+
+function storeView(store: StoreBasket & { chainBranches?: number }, index: number) {
+  const deals = dealsView(store.lines);
   return {
     storeId: store.storeId,
     chain: store.chainName,
+    chainBranches: store.chainBranches,
     store: store.storeName,
     address: `${store.address}, ${store.city}`,
     distanceKm: store.distanceKm,
@@ -161,7 +169,7 @@ function storeView(store: StoreBasket) {
     missingProductIds: store.missingProductIds,
     oldPricesAt: store.oldPricesAt,
     stalePriceLines: store.lines.filter(line => line.stale).length,
-    deals: dealsView(store.lines),
+    ...(index < STORES_WITH_DEALS ? { deals } : { dealCount: deals?.length }),
     substitutedLines: store.lines
       .filter(line => line.smartSwap)
       .map(line => ({ productId: line.productId, substituteProductId: line.smartSwap?.substituteProductId })),
@@ -542,25 +550,20 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         'quantity reaches. For a whole list use compare_prices.',
       inputSchema: z.object({
         productId: z.string().min(1).max(160).describe('A productId from search_products or get_list.'),
-        chain: z
-          .string()
-          .trim()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe('A chain name as an earlier answer gave it: only its branches, instead of one branch of every chain.'),
+        chain: chainName.describe('A chain name as an earlier answer gave it: only its branches, instead of one branch of every chain.'),
         maxStores: z.number().int().min(1).max(25).default(25).describe('One store per chain, or branches with `chain`.'),
       }),
     },
     async ({ productId: pid, chain, maxStores }) => {
       const checked = await api.get(priceCheckSchema, `/v1/products/${encodeURIComponent(pid)}/prices`);
       const { product, stores, history, lastPriceStores } = checked;
-      const chainCount = onePerChain(stores).length;
-      const named = chain ? { now: branchesOf(stores, chain), last: branchesOf(lastPriceStores, chain) } : undefined;
+      const chains = chainNames(stores);
+      const wanted = chain ? ofChain([...stores, ...lastPriceStores], chain) : undefined;
+      const named = wanted && { now: stores.filter(wanted), last: lastPriceStores.filter(wanted) };
       if (named && named.now.length + named.last.length === 0)
         throw new ToolRefusal(
           'CHAIN_HAS_NO_PRICE',
-          `No branch of that chain in the area prices this product. Chains that do: ${onePerChain(stores).map(store => store.chainName).join(', ') || 'none'}.`,
+          `No branch of that chain in the area prices this product. Chains that do: ${chains.join(', ') || 'none'}.`,
         );
       const shown = (named?.now ?? onePerChain(stores)).slice(0, maxStores);
       const page = links?.page('check_product_price', product.page);
@@ -568,7 +571,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
       const which = named
         ? `stores holds ${shown.length} of the ${named.now.length} branches of the chain asked for.`
         : `stores holds the cheapest branch of ${shown.length} of these chains.`;
-      const summary = `${stores.length} stores of ${chainCount} chains in the area price "${product.name}"; ${which} Prices are for one unit, or one kilogram for a product sold by weight. The prices of a store with oldPricesAt are from that date.`;
+      const summary = `${stores.length} stores of ${chains.length} chains in the area price "${product.name}"; ${which} Prices are for one unit, or one kilogram for a product sold by weight. The prices of a store with oldPricesAt are from that date.`;
       const data = {
         productId: product.id,
         name: product.name,
@@ -580,7 +583,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         hasList: checked.hasList,
         area: { city: cityOf(checked.area.label), radiusKm: checked.area.radiusKm },
         storeCount: stores.length,
-        chainCount,
+        chainCount: chains.length,
         stores: shown.map(store => ({ ...placeView(store), price: shekels(store.priceAgorot), ...checkedDealView(store) })),
         cheapestPerDay: history.series.map(price => `₪${price.toFixed(2)}`),
         notInCurrentPriceList: (named?.last ?? onePerChain(lastPriceStores))
@@ -615,7 +618,8 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
     {
       title: 'Compare list prices (uses quota)',
       description:
-        'Compares the list across the stores of the user\'s saved area. Each call uses one comparison from the ' +
+        'Compares the list across the stores of the user\'s saved area and gives the cheapest store of each chain; ' +
+        '`chainBranches` is how many of its branches the list would hold. Each call uses one comparison from the ' +
         'user\'s quota. First call get_quota, tell the user how many comparisons remain, and get an explicit yes for ' +
         'this comparison; only then call with confirmQuotaUse: true. `deals` of a store: what a deal saves on the listed ' +
         'quantity, what is missing for one, and a lower price on a deal at another chain. Read get_usage_guide before ' +
@@ -625,10 +629,11 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         confirmQuotaUse: z
           .literal(true)
           .describe('true only after the user saw the quota warning and explicitly approved this comparison.'),
-        maxStores: z.number().int().min(1).max(10).default(5),
+        chain: chainName.describe('Only when the user asked about one chain: its branches, instead of one store of every chain.'),
+        maxStores: z.number().int().min(1).max(25).default(25).describe('One store per chain, or branches with `chain`.'),
       }),
     },
-    async ({ listId: id, maxStores }) => {
+    async ({ listId: id, chain, maxStores }) => {
       const list = await readList(id);
       if (!list.canCompare)
         throw new ToolRefusal('CANNOT_COMPARE', 'This list cannot be compared by this user (locked or not permitted).');
@@ -638,15 +643,26 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         timeoutMs: deps.compareTimeoutMs,
       });
       const quotaLeft = await readQuota().catch(() => undefined);
-      const [best] = [...result.complete, ...result.partial];
+      const all = [...result.complete, ...result.partial];
+      const compared = comparedStores<StoreBasket & { chainBranches?: number }>(result, chain);
+      const complete = compared.complete.slice(0, maxStores);
+      const partial = compared.partial.slice(0, Math.max(MIN_PARTIAL, maxStores - complete.length));
+      const [best] = [...complete, ...partial];
       const source = sourceOf(links?.screen('compare_prices', listScreen(id)), best && oldestCheck(best));
-      const summary = 'Comparison done. Cheapest complete stores first; a store with oldPricesAt comes after them, and its prices are from that date. Partial stores lack some items. split is the cheapest way at two or three stores, the drive included; partialSplits cover only part of the list.';
+      const chains = chainNames(all);
+      const which = {
+        chain: 'Only branches of the chain asked for are listed.',
+        chains: 'Each chain is listed once, with its cheapest store.',
+        unknown: `No store of the chain asked for is in the area. Each chain that is, is listed once: ${chains.join(', ')}.`,
+      }[compared.view];
+      const summary = `Comparison done at ${all.length} stores of ${chains.length} chains. ${which} Cheapest complete stores first; a store with oldPricesAt comes after them, and its prices are from that date. Partial stores lack some items. split is the cheapest way at two or three stores, the drive included; partialSplits cover only part of the list.`;
       const data = {
         listId: id,
         source: best && source,
         eligibleStoreCount: result.eligibleStoreCount,
-        complete: result.complete.slice(0, maxStores).map(storeView),
-        partial: result.partial.slice(0, 3).map(storeView),
+        chainCount: chains.length,
+        complete: complete.map(storeView),
+        partial: partial.map((store, index) => storeView(store, complete.length + index)),
         warnings: result.warnings.filter(warning => typeof warning === 'string'),
         ...splitView(result),
         noChains: result.noChains,

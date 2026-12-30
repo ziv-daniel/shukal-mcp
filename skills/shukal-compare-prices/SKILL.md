@@ -1,7 +1,7 @@
 ---
 name: shukal-compare-prices
 description: Use when the human wants to know where a Shukal list is cheapest or what it costs at nearby supermarkets. Every comparison uses one of the human's limited comparisons, so this skill requires a quota check and an explicit yes before each one.
-version: 1.7.0
+version: 1.8.0
 ---
 
 # Price comparison with a quota warning and explicit approval
@@ -58,8 +58,9 @@ Do not check every item of a list one by one in place of a comparison. If severa
    מההשוואות שלך. נשארו לך 9 בשעה הקרובה ו-49 היום. להשוות עכשיו את הרשימה 'קניות שבועיות'?"
 4. **Wait for a clear yes.** Only an explicit yes to this question, for this list, counts. Silence, "maybe", "whatever
    you think", a question back, or an earlier "go ahead with everything" is not a yes: ask again.
-5. **Compare.** Call `compare_prices` with the `listId` and `confirmQuotaUse: true`. `maxStores` (1 to 10, default 5)
-   is how many complete stores to return.
+5. **Compare.** Call `compare_prices` with the `listId` and `confirmQuotaUse: true`. The answer
+   has one store of each chain, so `maxStores` (1 to 25) is only for a shorter one. Add `chain` when the human asked about one
+   chain: the answer then holds its branches. Asking that later is a new comparison, with its own question.
 6. **Present the result** (see below) and the comparisons left (`quotaLeft`, not nested under `quota`).
    If `quotaLeft` is missing, call `get_quota`; never calculate it yourself.
 7. **One yes, one comparison.** Never call `compare_prices` again, for the same list or another one, without a new
@@ -71,15 +72,17 @@ Do not check every item of a list one by one in place of a comparison. If severa
 
 `compare_prices` returns:
 
-- `complete`: stores that have every item, cheapest first. Each has `chain`, `store`, `address`, `distanceKm`,
+- `complete`: the cheapest store of each chain that has every item, cheapest first; `chainBranches` is how many of the
+  chain's stores have it all. Name the chains, not only the first two or three. Each has `chain`, `store`, `address`, `distanceKm`,
   `total`, `storeId` and `substitutedLines` (lines priced at that store with a saved substitute: `productId` and
   `substituteProductId`, without names).
-- `partial`: up to three stores that lack some items, with `pricedSubtotal` (the items they do have) and
+- `partial`: one store of each chain that has no store with everything, with `pricedSubtotal` (the items they do have) and
   `missingProductIds`. They carry the same fields as `complete` stores.
 - `deals` of a store, for the lines that have one: `savingInTotal` is what the deal takes off the listed quantity, already in
   the total. `missingQuantity` is how much more reaches a deal that is not in the total. `lowerAtAnotherChain` is the same
-  product on a deal at another store of this comparison, at least 2 shekels a unit lower.
-- `eligibleStoreCount`, `warnings` and `quotaLeft`. Only some stores are returned when `eligibleStoreCount` is higher.
+  product on a deal at another store of this comparison, at least 2 shekels a unit lower. After the first ten stores only
+  `dealCount` is given.
+- `eligibleStoreCount` and `chainCount`: how many stores and chains were compared. `warnings` and `quotaLeft`.
 - `noChains: true`: the human has no chains selected in Shukal. No comparison ran and none was used; say so. A
   `CITY_CENTER_DISTANCE` warning means some distances are measured to the city centre and are approximate.
 
