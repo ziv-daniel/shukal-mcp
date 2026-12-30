@@ -1,7 +1,7 @@
 ---
 name: shukal-compare-prices
 description: Use when the human wants to know where a Shukal list is cheapest or what it costs at nearby supermarkets. Every comparison uses one of the human's limited comparisons, so this skill requires a quota check and an explicit yes before each one.
-version: 1.6.0
+version: 1.7.0
 ---
 
 # Price comparison with a quota warning and explicit approval
@@ -19,7 +19,9 @@ address, use the same allowance when they connect from it.
 
 **One product only?** Use `check_product_price` with its `productId` (from `search_products` or `get_list`) instead. It
 needs no list, uses no comparison and needs no yes; up to 60 checks an hour. Show `stores` cheapest first, as the price
-of one unit (one kilogram for a product sold by weight). Keep `notInCurrentPriceList` apart: the product is not in those
+of one unit (one kilogram for a product sold by weight). It holds the cheapest branch of each chain: name the chains, not only
+the first two or three, and `chainBranches` is how many of the chain's branches price it. For more branches of one chain call
+again with `chain`. Keep `notInCurrentPriceList` apart: the product is not in those
 stores' current price list, so say "מחיר אחרון" and never call one of them the cheapest. `cheapestPerDay` is the
 area's cheapest price per day, oldest first and today last. `deal` is the deal in a store's price, with `priceWithoutDeal`;
 name its condition (`needsUnits`, `membersOnly`, `minimumPurchase`, `lastDay`). `dealWithMore` is not in the price: it is what the

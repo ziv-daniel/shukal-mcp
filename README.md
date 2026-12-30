@@ -145,7 +145,7 @@ The Events part of the SDK is experimental, so `@modelcontextprotocol/server` is
 | `choose_substitute` | Save the substitute the user chose (by `substituteRef`). | yes | |
 | `cancel_substitute` | Undo a saved substitute. | yes | |
 | `get_quota` | Comparisons left this hour and today. | yes | |
-| `check_product_price` | The price of one product at the stores of the user's area, cheapest first. Uses no comparison; up to 60 an hour. | yes | |
+| `check_product_price` | The price of one product at the cheapest branch of each chain in the user's area, cheapest first; with `chain`, at the branches of one chain. Uses no comparison; up to 60 an hour. | yes | |
 | `create_basket_link` | A link that opens a basket of up to 15 products (a `productRef` or a barcode each), where the person compares it in their city. Saves nothing, compares nothing, gives no price. | yes | |
 | `get_list_recommendation` | The store Shukal last recommended for the main list, if one holds for the list as it is. | yes | |
 | `find_store_on_the_way` | Price the list at stores on the way between two towns, with the detour. Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
