@@ -339,7 +339,7 @@ describe('comparison', () => {
     const { client } = await setup({
       ...routes,
       'POST /v1/comparisons': () => ({
-        body: { complete: [store('a', 1234), { ...store('b', 900), oldPricesAt }], partial: [], eligibleStoreCount: 2 },
+        body: { complete: [store('a', 1234), { ...store('b', 900), chainName: 'שופרסל', oldPricesAt }], partial: [], eligibleStoreCount: 2 },
       }),
     });
     const result = await call(client, 'compare_prices', { listId: LIST_ID, confirmQuotaUse: true });

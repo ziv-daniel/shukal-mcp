@@ -151,7 +151,7 @@ The Events part of the SDK is experimental, so `@modelcontextprotocol/server` is
 | `find_store_on_the_way` | Price the list at stores on the way between two towns, with the detour. Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
 | `find_nearest_store` | The closest store outside the area with a price for one item of a list. Uses no comparison. | yes | |
 | `set_shopping_mode` | Compare a list in stores or online from now on. | yes | |
-| `compare_prices` | Price the list at the stores of the user's area, with the cheapest way at two or three stores (`split`). Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
+| `compare_prices` | Price the list at the stores of the user's area: the cheapest store of each chain (with `chain`, the branches of one), and the cheapest way at two or three stores (`split`). Uses one comparison from the quota. | yes | `confirmQuotaUse: true` |
 | `delete_list` | Permanently delete a list the user owns. | yes | The person, in the client, every time |
 | `invite_person` | Invite one person of the household to the user's account, by email or with a link. OAuth connections only. | yes | The person, in the client, every time |
 
