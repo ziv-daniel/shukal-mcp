@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { listEvents } from './events.js';
 import { AUTH_REQUIRED_MESSAGE, ToolRefusal, toToolError } from './errors.js';
 import { BASKET_LINK, basketLink, OWN_BASKET } from './basket-link.js';
+import { branchesOf, onePerChain } from './chain-stores.js';
 import { checkedDealView, dealsView } from './line-deals.js';
 import { listScreen, withLink, type SiteLinks } from './links.js';
 import { priceAnswer, sourceOf } from './source.js';
@@ -199,9 +200,10 @@ function splitView({ complete, partial, plan, partialPlans }: Comparison) {
   return partialPlans?.length ? { partialSplits: partialPlans.map(view) } : {};
 }
 
-const placeView = (store: PriceCheckPlace) => ({
+const placeView = (store: PriceCheckPlace & { chainBranches?: number }) => ({
   storeId: store.storeId,
   chain: store.chainName,
+  chainBranches: store.chainBranches,
   address: `${store.address}, ${store.city}`,
   distanceKm: store.distanceKm,
   oldPricesAt: store.oldPricesAt,
@@ -532,21 +534,41 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
     {
       title: 'Check the price of one product',
       description:
-        'The price of one product at the stores of the user\'s saved area and chosen chains, cheapest first, deals ' +
-        'included, with the area\'s cheapest price per day for up to 30 days. Needs no list and uses no comparison ' +
+        'The price of one product at the chains of the user\'s saved area, or those they chose: the cheapest branch of ' +
+        'each chain, cheapest first, deals included, with the area\'s cheapest price per day for up to 30 days. ' +
+        '`chainBranches` is how many of its branches price the product; `chain` gives the branches of one chain. ' +
+        'Needs no list and uses no comparison ' +
         'from the quota; up to 60 checks an hour. `deal` is the deal in a store\'s price, `dealWithMore` one that a larger ' +
         'quantity reaches. For a whole list use compare_prices.',
       inputSchema: z.object({
         productId: z.string().min(1).max(160).describe('A productId from search_products or get_list.'),
-        maxStores: z.number().int().min(1).max(25).default(10),
+        chain: z
+          .string()
+          .trim()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe('A chain name as an earlier answer gave it: only its branches, instead of one branch of every chain.'),
+        maxStores: z.number().int().min(1).max(25).default(25).describe('One store per chain, or branches with `chain`.'),
       }),
     },
-    async ({ productId: pid, maxStores }) => {
+    async ({ productId: pid, chain, maxStores }) => {
       const checked = await api.get(priceCheckSchema, `/v1/products/${encodeURIComponent(pid)}/prices`);
       const { product, stores, history, lastPriceStores } = checked;
+      const chainCount = onePerChain(stores).length;
+      const named = chain ? { now: branchesOf(stores, chain), last: branchesOf(lastPriceStores, chain) } : undefined;
+      if (named && named.now.length + named.last.length === 0)
+        throw new ToolRefusal(
+          'CHAIN_HAS_NO_PRICE',
+          `No branch of that chain in the area prices this product. Chains that do: ${onePerChain(stores).map(store => store.chainName).join(', ') || 'none'}.`,
+        );
+      const shown = (named?.now ?? onePerChain(stores)).slice(0, maxStores);
       const page = links?.page('check_product_price', product.page);
-      const source = sourceOf(page, stores[0]?.checkedAt);
-      const summary = `${stores.length} stores in the area price "${product.name}". Prices are for one unit, or one kilogram for a product sold by weight. The prices of a store with oldPricesAt are from that date.`;
+      const source = sourceOf(page, shown[0]?.checkedAt);
+      const which = named
+        ? `stores holds ${shown.length} of the ${named.now.length} branches of the chain asked for.`
+        : `stores holds the cheapest branch of ${shown.length} of these chains.`;
+      const summary = `${stores.length} stores of ${chainCount} chains in the area price "${product.name}"; ${which} Prices are for one unit, or one kilogram for a product sold by weight. The prices of a store with oldPricesAt are from that date.`;
       const data = {
         productId: product.id,
         name: product.name,
@@ -554,19 +576,18 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         pack: product.pack || undefined,
         inactive: checked.inactive,
         viewOnShukal: page,
-        source: stores.length > 0 ? source : undefined,
+        source: shown.length > 0 ? source : undefined,
         hasList: checked.hasList,
         area: { city: cityOf(checked.area.label), radiusKm: checked.area.radiusKm },
         storeCount: stores.length,
-        stores: stores
-          .slice(0, maxStores)
-          .map(store => ({ ...placeView(store), price: shekels(store.priceAgorot), ...checkedDealView(store) })),
+        chainCount,
+        stores: shown.map(store => ({ ...placeView(store), price: shekels(store.priceAgorot), ...checkedDealView(store) })),
         cheapestPerDay: history.series.map(price => `₪${price.toFixed(2)}`),
-        notInCurrentPriceList: lastPriceStores
+        notInCurrentPriceList: (named?.last ?? onePerChain(lastPriceStores))
           .slice(0, maxStores)
           .map(store => ({ ...placeView(store), lastPrice: shekels(store.lastPriceAgorot) })),
       };
-      return stores.length > 0 ? priceAnswer(summary, data, source) : ok(summary, data);
+      return shown.length > 0 ? priceAnswer(summary, data, source) : ok(summary, data);
     },
   );
 

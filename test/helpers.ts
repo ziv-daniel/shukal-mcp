@@ -226,7 +226,7 @@ export const priceCheck = (extra: Record<string, unknown> = {}) => ({
   area: { label: 'אשקלון', radiusKm: 10 },
   stores: [
     { ...place('a'), latitude: 31.6, longitude: 34.5, priceAgorot: 620 },
-    { ...place('b'), latitude: null, longitude: null, priceAgorot: 710 },
+    { ...place('b'), chainName: 'רשת ב', latitude: null, longitude: null, priceAgorot: 710 },
   ],
   history: { days: 3, series: [6.5, 6.5, 6.2] },
   ...extra,
